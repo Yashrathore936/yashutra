@@ -7,6 +7,7 @@ const inputEl = document.querySelector('#input');
 const sendEl = document.querySelector('#send');
 const clearEl = document.querySelector('#clear');
 const nameEl = document.querySelector('#assistant-name');
+const themeEl = document.querySelector('#theme');
 
 const STORAGE_KEY = 'yashutra-history-v1';
 let assistantName = 'Yashutra';
@@ -187,3 +188,20 @@ clearEl.addEventListener('click', () => {
 
 loadConfig().then(renderHistory);
 autoResize();
+
+// Light/dark theme, remembered in the browser.
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  if (themeEl) themeEl.textContent = theme === 'dark' ? '☀️' : '🌙';
+  try { localStorage.setItem('yashutra-theme', theme); } catch {}
+}
+applyTheme(localStorage.getItem('yashutra-theme') || 'light');
+themeEl?.addEventListener('click', () =>
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'),
+);
+document.addEventListener('keydown', (event) => {
+  if (event.key === '/' && document.activeElement !== inputEl) {
+    event.preventDefault();
+    inputEl.focus();
+  }
+});
