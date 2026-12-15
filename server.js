@@ -9,9 +9,9 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 // Any OpenAI-compatible chat-completions endpoint works:
 // OpenAI, OpenRouter, Groq, Together, a local Ollama/LM Studio server, etc.
-const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').replace(/\/+$/, '');
-const AI_API_KEY = process.env.AI_API_KEY || '';
-const AI_MODEL = process.env.AI_MODEL || 'gpt-4o-mini';
+const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
+const AI_API_KEY = (process.env.AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
+const AI_MODEL = (process.env.AI_MODEL || 'gpt-4o-mini').trim();
 const ASSISTANT_NAME = process.env.ASSISTANT_NAME || 'Yashutra';
 const SYSTEM_PROMPT =
   process.env.SYSTEM_PROMPT ||
