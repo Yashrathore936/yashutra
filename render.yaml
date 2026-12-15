@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: yashutra
+    runtime: node
+    plan: free
+    buildCommand: echo "No build step needed"
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.openai.com/v1
+      - key: AI_MODEL
+        value: gpt-4o-mini
+      - key: ASSISTANT_NAME
+        value: Yashutra

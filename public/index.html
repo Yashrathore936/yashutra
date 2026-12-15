@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="A general AI assistant, open to everyone." />
+    <title>Yashutra</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="mark" aria-hidden="true">✦</div>
+          <div>
+            <h1 id="assistant-name">Yashutra</h1>
+            <p>A general AI assistant, open to everyone.</p>
+          </div>
+        </div>
+        <button id="clear" class="ghost" type="button">New chat</button>
+      </header>
+
+      <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
+        <div class="welcome" id="welcome">
+          <h2>What can I help with?</h2>
+          <p>Ask a question, brainstorm an idea, draft something, or get help with code.</p>
+          <div class="suggestions">
+            <button type="button" data-prompt="Explain quantum computing in simple terms">Explain something simply</button>
+            <button type="button" data-prompt="Give me 5 ideas for a weekend project I can build">Brainstorm ideas</button>
+            <button type="button" data-prompt="Help me write a polite email asking to reschedule a meeting">Help me write</button>
+            <button type="button" data-prompt="Write a JavaScript function that removes duplicates from an array, and explain it">Help with code</button>
+          </div>
+        </div>
+      </section>
+
+      <form id="composer" class="composer">
+        <label class="sr-only" for="input">Message</label>
+        <textarea
+          id="input"
+          rows="1"
+          maxlength="8000"
+          placeholder="Message your assistant…"
+          autocomplete="off"
+        ></textarea>
+        <button id="send" type="submit">Send</button>
+      </form>
+      <p class="fineprint">
+        AI can make mistakes. Check important information. Chats are stored only in your browser.
+      </p>
+    </main>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,1 @@
+{"description":"A general AI assistant anyone can use, deployable anywhere Node.js runs.","engines":{"node":">=18"},"license":"UNLICENSED","main":"server.js","name":"yashutra","private":true,"scripts":{"start":"node server.js","test":"node --test"},"version":"1.0.0"}
