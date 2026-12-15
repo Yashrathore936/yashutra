@@ -14,8 +14,8 @@ services:
       - key: AI_API_KEY
         sync: false
       - key: AI_BASE_URL
-        value: https://api.openai.com/v1
+        value: https://api.groq.com/openai/v1
       - key: AI_MODEL
-        value: gpt-4o-mini
+        value: openai/gpt-oss-20b
       - key: ASSISTANT_NAME
         value: Yashutra
