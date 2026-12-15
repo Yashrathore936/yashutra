@@ -182,6 +182,11 @@ async function handleChat(req, res) {
     });
   } catch (error) {
     clearTimeout(timeout);
+    console.error(
+      'AI provider fetch failed:',
+      error && error.name,
+      error && error.cause && (error.cause.code || error.cause.message),
+    );
     const timedOut = error && error.name === 'AbortError';
     return sendJson(res, 502, {
       error: timedOut
