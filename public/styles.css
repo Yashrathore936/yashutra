@@ -189,3 +189,15 @@ textarea {
 .actions{display:flex;gap:8px;align-items:center}
 .message{animation:rise .35s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+.video-panel{background:var(--panel);border:1px solid var(--border);border-radius:28px;box-shadow:var(--shadow);backdrop-filter:blur(14px);padding:20px;display:flex;flex-direction:column;gap:12px}
+.video-panel[hidden]{display:none}
+.video-panel h2{margin:0;font-size:22px}
+.video-panel p{margin:0;color:var(--muted);line-height:1.5}
+.video-controls{display:flex;gap:8px;flex-wrap:wrap}
+.video-controls input{flex:1;min-width:200px;border:1px solid var(--border);border-radius:14px;padding:11px 13px;background:transparent;color:var(--text);font:inherit}
+.video-controls select{border:1px solid var(--border);border-radius:14px;padding:11px;background:transparent;color:var(--text);font:inherit}
+#video-make{border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:700;padding:11px 16px}
+#video-make:disabled{opacity:.55;cursor:wait}
+#video-canvas{width:100%;height:auto;border-radius:18px;background:#111}
+#video-download{align-self:flex-start;text-decoration:none}

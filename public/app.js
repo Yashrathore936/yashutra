@@ -205,3 +205,131 @@ document.addEventListener('keydown', (event) => {
     inputEl.focus();
   }
 });
+
+// --- Video creation: animated canvas recorded to a downloadable WebM ---
+const videoToggle = document.querySelector('#video-toggle');
+const videoPanel = document.querySelector('#video-panel');
+const videoPrompt = document.querySelector('#video-prompt');
+const videoStyle = document.querySelector('#video-style');
+const videoMake = document.querySelector('#video-make');
+const videoCanvas = document.querySelector('#video-canvas');
+const videoStatus = document.querySelector('#video-status');
+const videoDownload = document.querySelector('#video-download');
+
+videoToggle?.addEventListener('click', () => {
+  videoPanel.hidden = !videoPanel.hidden;
+  if (!videoPanel.hidden) videoPrompt.focus();
+});
+
+const VIDEO_THEMES = {
+  sunset: ['#2b1055', '#f06449', '#f6a04d', '#ffe7dc'],
+  ocean: ['#062a4d', '#0e7c9c', '#35c4b5', '#e0fbff'],
+  night: ['#050816', '#243b7a', '#7a5fd0', '#ffffff'],
+  meadow: ['#123d24', '#2f9e5f', '#a8e063', '#fffbe6'],
+};
+
+function seedFrom(text) {
+  let seed = 2166136261;
+  for (const ch of text) seed = Math.imul(seed ^ ch.codePointAt(0), 16777619);
+  return () => {
+    seed = Math.imul(seed ^ (seed >>> 15), 2246822519);
+    return ((seed >>> 0) % 10000) / 10000;
+  };
+}
+
+function wrapText(ctx, text, maxWidth) {
+  const words = text.split(/\s+/);
+  const lines = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; }
+    else line = test;
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 4);
+}
+
+async function makeVideo() {
+  const prompt = videoPrompt.value.trim() || 'A beautiful Yashutra video';
+  const theme = VIDEO_THEMES[videoStyle.value] || VIDEO_THEMES.sunset;
+  const rand = seedFrom(prompt + videoStyle.value);
+  const particles = Array.from({ length: 90 }, () => ({
+    x: rand(), y: rand(), r: 1 + rand() * 3, speed: 0.02 + rand() * 0.08, drift: rand() * 6.28,
+  }));
+  const ctx = videoCanvas.getContext('2d');
+  const W = videoCanvas.width, H = videoCanvas.height;
+  const duration = 6000;
+  videoMake.disabled = true;
+  videoDownload.hidden = true;
+  videoStatus.textContent = 'Creating your video…';
+
+  let recorder = null;
+  const chunks = [];
+  if (window.MediaRecorder && videoCanvas.captureStream) {
+    recorder = new MediaRecorder(videoCanvas.captureStream(30), { mimeType: 'video/webm' });
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    recorder.start();
+  }
+
+  const start = performance.now();
+  await new Promise((resolve) => {
+    function frame(now) {
+      const t = Math.min((now - start) / duration, 1);
+      const grad = ctx.createLinearGradient(0, H, 0, 0);
+      grad.addColorStop(0, theme[0]); grad.addColorStop(0.55, theme[1]); grad.addColorStop(1, theme[2]);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
+      // Rising sun/moon orb
+      const orbY = H * 0.85 - t * H * 0.45;
+      const orb = ctx.createRadialGradient(W / 2, orbY, 5, W / 2, orbY, 130);
+      orb.addColorStop(0, theme[3]); orb.addColorStop(1, 'transparent');
+      ctx.fillStyle = orb; ctx.beginPath(); ctx.arc(W / 2, orbY, 130, 0, 6.29); ctx.fill();
+      ctx.fillStyle = theme[3]; ctx.beginPath(); ctx.arc(W / 2, orbY, 42, 0, 6.29); ctx.fill();
+      // Rolling hills
+      for (let layer = 0; layer < 3; layer++) {
+        ctx.fillStyle = `rgba(0,0,0,${0.14 + layer * 0.13})`;
+        ctx.beginPath(); ctx.moveTo(0, H);
+        for (let x = 0; x <= W; x += 16) {
+          ctx.lineTo(x, H * (0.72 + layer * 0.09) + Math.sin(x / 90 + layer * 2 + t * 2) * 14);
+        }
+        ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+      }
+      // Particles
+      ctx.fillStyle = theme[3];
+      for (const p of particles) {
+        const y = ((p.y - t * p.speed) % 1 + 1) % 1;
+        const x = p.x + Math.sin(t * 6 + p.drift) * 0.012;
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 9 + p.drift));
+        ctx.beginPath(); ctx.arc(x * W, y * H, p.r, 0, 6.29); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      // Title text fades/slides in
+      const alpha = Math.min(t * 3, 1);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 12;
+      ctx.font = '700 34px Inter, system-ui, sans-serif';
+      const lines = wrapText(ctx, prompt, W - 110);
+      lines.forEach((line, i) => ctx.fillText(line, W / 2, H * 0.30 + i * 42 + (1 - alpha) * 18));
+      ctx.font = '600 16px Inter, system-ui, sans-serif';
+      ctx.fillText('✦ Made with Yashutra', W / 2, H - 26);
+      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+      if (t < 1) requestAnimationFrame(frame); else resolve();
+    }
+    requestAnimationFrame(frame);
+  });
+
+  if (recorder) {
+    await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
+    const blob = new Blob(chunks, { type: 'video/webm' });
+    videoDownload.href = URL.createObjectURL(blob);
+    videoDownload.hidden = false;
+    videoStatus.textContent = 'Your video is ready — download it below.';
+  } else {
+    videoStatus.textContent = 'Video download is not supported in this browser, but you can watch the animation above.';
+  }
+  videoMake.disabled = false;
+}
+
+videoMake?.addEventListener('click', makeVideo);

@@ -26,7 +26,7 @@
             <p>A general AI assistant, open to everyone.</p>
           </div>
         </div>
-        <div class="actions"><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
+        <div class="actions"><button id="video-toggle" class="ghost" type="button">🎬 Video</button><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
       </header>
 
       <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
@@ -42,6 +42,24 @@
         </div>
       </section>
 
+      
+      <section id="video-panel" class="video-panel" hidden aria-label="Create a video">
+        <h2>Create a video</h2>
+        <p>Describe your video. Yashutra animates it in your browser and gives you a downloadable WebM file — free, no sign-up.</p>
+        <div class="video-controls">
+          <input id="video-prompt" type="text" maxlength="120" placeholder="e.g. A sunrise over mountains with birds flying" />
+          <select id="video-style" aria-label="Style">
+            <option value="sunset">Sunset</option>
+            <option value="ocean">Ocean</option>
+            <option value="night">Night sky</option>
+            <option value="meadow">Meadow</option>
+          </select>
+          <button id="video-make" type="button">Make video</button>
+        </div>
+        <canvas id="video-canvas" width="640" height="360"></canvas>
+        <p id="video-status" class="fineprint"></p>
+        <a id="video-download" class="ghost" hidden download="yashutra-video.webm">⬇ Download video</a>
+      </section>
       <form id="composer" class="composer">
         <label class="sr-only" for="input">Message</label>
         <textarea
