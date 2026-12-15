@@ -185,7 +185,10 @@ async function handleChat(req, res) {
     console.error(
       'AI provider fetch failed:',
       error && error.name,
-      error && error.cause && (error.cause.code || error.cause.message),
+      error && error.message,
+      error && error.cause && error.cause.name,
+      error && error.cause && error.cause.code,
+      error && error.cause && error.cause.message,
     );
     const timedOut = error && error.name === 'AbortError';
     return sendJson(res, 502, {
