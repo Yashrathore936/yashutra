@@ -60,12 +60,8 @@ body {
   width: 44px;
   height: 44px;
   flex: 0 0 auto;
-  display: grid;
-  place-items: center;
+  display: block;
   border-radius: 14px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  color: var(--accent-text);
-  font-size: 22px;
   box-shadow: var(--shadow);
 }
 
