@@ -39,6 +39,7 @@ const STATIC_FILES = {
   '/app.js': ['app.js', 'text/javascript; charset=utf-8'],
   '/robots.txt': ['robots.txt', 'text/plain; charset=utf-8'],
   '/sitemap.xml': ['sitemap.xml', 'application/xml; charset=utf-8'],
+  '/f707b6f8ef844ba4adf5874826de6a87.txt': ['f707b6f8ef844ba4adf5874826de6a87.txt', 'text/plain; charset=utf-8'],
 };
 
 const rateLimitBuckets = new Map();

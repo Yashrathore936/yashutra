@@ -201,3 +201,7 @@ textarea {
 #video-make:disabled{opacity:.55;cursor:wait}
 #video-canvas{width:100%;height:auto;border-radius:18px;background:#111}
 #video-download{align-self:flex-start;text-decoration:none}
+
+.about{color:var(--muted);text-align:center;max-width:680px;margin:0 auto}
+.about h2{font-size:17px;color:var(--text);margin:4px 0 6px}
+.about p{margin:0;line-height:1.55;font-size:14px}
