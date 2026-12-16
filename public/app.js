@@ -333,3 +333,12 @@ async function makeVideo() {
 }
 
 videoMake?.addEventListener('click', makeVideo);
+
+// Register the service worker from this external script: the site's
+// Content-Security-Policy (script-src 'self') blocks inline scripts,
+// so an inline registration in index.html would never run.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

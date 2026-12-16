@@ -1,18 +1,1 @@
-{
-  "name": "Yashutra \u2014 Free AI Assistant",
-  "short_name": "Yashutra",
-  "description": "Free AI assistant: chat, writing, coding help and video creation.",
-  "start_url": "/",
-  "scope": "/",
-  "display": "standalone",
-  "background_color": "#fff8f1",
-  "theme_color": "#f06449",
-  "icons": [
-    {
-      "src": "/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
-  ]
-}
+{"background_color":"#fff8f1","description":"Free AI assistant: chat, writing, coding help and video creation.","display":"standalone","icons":[{"purpose":"any","sizes":"192x192","src":"/icon-192.png","type":"image/png"},{"purpose":"any","sizes":"512x512","src":"/icon-512.png","type":"image/png"},{"purpose":"maskable","sizes":"512x512","src":"/icon-maskable-512.png","type":"image/png"}],"name":"Yashutra — Free AI Assistant","scope":"/","short_name":"Yashutra","start_url":"/","theme_color":"#f06449"}

@@ -31,6 +31,7 @@ const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 10 * 60 
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS || 60000);
 
+const ICONS = require('./icons');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -41,6 +42,9 @@ const STATIC_FILES = {
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/icon-192.png': ['icon-192.png', 'image/png'],
+  '/icon-512.png': ['icon-512.png', 'image/png'],
+  '/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png'],
   '/sitemap.xml': ['sitemap.xml', 'application/xml; charset=utf-8'],
   '/f707b6f8ef844ba4adf5874826de6a87.txt': ['f707b6f8ef844ba4adf5874826de6a87.txt', 'text/plain; charset=utf-8'],
 };
@@ -287,6 +291,11 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       return await handleChat(req, res);
+    }
+
+    if (req.method === 'GET' && url.pathname.startsWith('/icon-') && ICONS[url.pathname.slice(1)]) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(Buffer.from(ICONS[url.pathname.slice(1)], 'base64'));
     }
 
     if (req.method === 'GET' && STATIC_FILES[url.pathname]) {
