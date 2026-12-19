@@ -7,6 +7,12 @@ key and streams answers from any OpenAI-compatible model provider.
 Not affiliated with OpenAI. Yashutra is open for everyone to use online.
 Copyright (c) 2026 Yash Rathore. All rights reserved — see LICENSE.
 
+## Build your own with your AI agent
+
+Want your coding agent (Claude Code, Codex, Cursor) to build and deploy an
+AI chat website like this for you? Get the **Yashutra AI Chat Starter**
+skill on Agensi: https://www.agensi.io/skills/yashutra-ai-chat-starter-build-deploy-your-ai-website
+
 ## What you get
 
 - A clean chat UI that works on phones and desktops, with light/dark mode
