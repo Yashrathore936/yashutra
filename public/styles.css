@@ -246,3 +246,11 @@ textarea {
 .admin-links a{border:1px solid var(--border);border-radius:999px;padding:10px 16px;text-decoration:none;color:var(--text);font-weight:700;background:var(--panel)}
 .admin-danger{border-color:#e5a3a3}
 #clear-data{background:#c0392b}
+
+.model-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0 0;font-weight:700}
+.model-bar select{flex:1;min-width:220px;border:1px solid var(--border);border-radius:14px;padding:11px 12px;background:var(--panel);color:var(--text);font:inherit}
+.keys-panel{margin-top:12px;border:1px solid var(--border);border-radius:20px;padding:18px;background:var(--panel)}
+.keys-panel label{display:flex;flex-direction:column;gap:6px;font-weight:600;margin-top:12px}
+.keys-panel input{border:1px solid var(--border);border-radius:14px;padding:12px;background:transparent;color:var(--text);font:inherit}
+.keys-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
+#keys-save{border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:11px 18px}

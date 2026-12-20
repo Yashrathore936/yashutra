@@ -112,10 +112,16 @@ async function sendMessage(text) {
   let answer = '';
 
   try {
+    const [provider, model] = (document.querySelector('#model-picker')?.value || 'gemini:gemini-3.5-flash-lite').split(':');
+    const apiKey = provider === 'gemini' ? '' : (localStorage.getItem(`yashutra-key-${provider}`) || '');
+    if (provider !== 'gemini' && !apiKey) {
+      document.querySelector('#keys-panel').hidden = false;
+      throw new Error('This model needs your own API key. Paste it in ⚙️ API keys above, then send again. Gemini models are free.');
+    }
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: history.slice(-30) }),
+      body: JSON.stringify({ messages: history.slice(-30), provider, model, ...(apiKey ? { apiKey } : {}) }),
     });
 
     if (!response.ok) {
@@ -442,3 +448,31 @@ authForm?.addEventListener('submit', async (event) => {
 refreshAuthUI();
 try { localStorage.removeItem('yashutra-guest-v1'); } catch {}
 if (!currentSession()) authScreen.hidden = false;
+
+
+// --- Model picker + bring-your-own-key (keys only in this browser) ---
+const modelPicker = document.querySelector('#model-picker');
+const keysPanel = document.querySelector('#keys-panel');
+try {
+  const savedModel = localStorage.getItem('yashutra-model');
+  if (savedModel && [...modelPicker.options].some((o) => o.value === savedModel)) modelPicker.value = savedModel;
+} catch {}
+modelPicker?.addEventListener('change', () => {
+  try { localStorage.setItem('yashutra-model', modelPicker.value); } catch {}
+  const provider = modelPicker.value.split(':')[0];
+  if (provider !== 'gemini' && !localStorage.getItem(`yashutra-key-${provider}`)) keysPanel.hidden = false;
+});
+document.querySelector('#keys-open')?.addEventListener('click', () => { keysPanel.hidden = !keysPanel.hidden; });
+document.querySelector('#keys-save')?.addEventListener('click', () => {
+  for (const provider of ['openai', 'anthropic']) {
+    const value = document.querySelector(`#${provider}-key`).value.trim();
+    if (value) localStorage.setItem(`yashutra-key-${provider}`, value);
+    document.querySelector(`#${provider}-key`).value = '';
+  }
+  document.querySelector('#keys-status').textContent = 'Saved in this browser ✅';
+});
+document.querySelector('#keys-clear')?.addEventListener('click', () => {
+  localStorage.removeItem('yashutra-key-openai');
+  localStorage.removeItem('yashutra-key-anthropic');
+  document.querySelector('#keys-status').textContent = 'Keys removed.';
+});

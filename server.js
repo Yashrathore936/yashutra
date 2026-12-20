@@ -54,6 +54,20 @@ const STATIC_FILES = {
 
 const rateLimitBuckets = new Map();
 
+// Model allowlists (verified Dec 2026). Gemini runs on the server key;
+// OpenAI/Claude run only with the visitor's own key, proxied to fixed
+// provider URLs (SSRF-safe), never logged or stored server-side.
+const MODELS = {
+  gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'],
+  openai: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+  anthropic: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+};
+const PROVIDER_URLS = {
+  openai: 'https://api.openai.com/v1/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages',
+};
+
+
 function sendJson(res, status, body) {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
@@ -163,10 +177,25 @@ async function handleChat(req, res) {
     });
   }
 
-  let messages;
+  let messages, provider = 'gemini', model = AI_MODEL, userKey = '';
   try {
     const body = await readJsonBody(req);
     messages = validateMessages(body.messages);
+    provider = body.provider || 'gemini';
+    if (!MODELS[provider]) throw Object.assign(new Error('Unknown provider.'), { status: 400 });
+    model = body.model || (provider === 'gemini' ? AI_MODEL : MODELS[provider][0]);
+    if (!MODELS[provider].includes(model)) {
+      // Allow the configured default even if not in the picker list.
+      if (!(provider === 'gemini' && model === AI_MODEL)) {
+        throw Object.assign(new Error('That model is not available in Yashutra.'), { status: 400 });
+      }
+    }
+    if (provider !== 'gemini') {
+      userKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
+      if (!userKey || userKey.length > 512) {
+        throw Object.assign(new Error('This model needs your own API key. Add it in ⚙️ API keys.'), { status: 400 });
+      }
+    }
   } catch (error) {
     return sendJson(res, error.status || 400, { error: error.message });
   }
@@ -176,20 +205,25 @@ async function handleChat(req, res) {
 
   let upstream;
   try {
-    upstream = await fetch(`${AI_BASE_URL}/chat/completions`, {
+    const upstreamUrl = provider === 'gemini' ? `${AI_BASE_URL}/chat/completions` : PROVIDER_URLS[provider];
+    const upstreamHeaders = { 'Content-Type': 'application/json' };
+    let upstreamBody;
+    if (provider === 'anthropic') {
+      upstreamHeaders['x-api-key'] = userKey;
+      upstreamHeaders['anthropic-version'] = '2023-06-01';
+      upstreamBody = { model, system: SYSTEM_PROMPT, messages, max_tokens: MAX_TOKENS, stream: true };
+    } else if (provider === 'openai') {
+      upstreamHeaders.Authorization = `Bearer ${userKey}`;
+      upstreamBody = { model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], max_completion_tokens: MAX_TOKENS, stream: true };
+    } else {
+      if (AI_API_KEY) upstreamHeaders.Authorization = `Bearer ${AI_API_KEY}`;
+      upstreamBody = { model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: TEMPERATURE, max_tokens: MAX_TOKENS, stream: true };
+    }
+    upstream = await fetch(upstreamUrl, {
       method: 'POST',
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        ...(AI_API_KEY ? { Authorization: `Bearer ${AI_API_KEY}` } : {}),
-      },
-      body: JSON.stringify({
-        model: AI_MODEL,
-        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages],
-        temperature: TEMPERATURE,
-        max_tokens: MAX_TOKENS,
-        stream: true,
-      }),
+      headers: upstreamHeaders,
+      body: JSON.stringify(upstreamBody),
     });
   } catch (error) {
     clearTimeout(timeout);
@@ -224,11 +258,13 @@ async function handleChat(req, res) {
       detail = '';
     }
     // Do not echo provider internals (or anything that might contain a key) to visitors.
-    console.error(`AI provider error (${upstream.status}): ${detail || 'no detail'}`);
+    console.error(`AI provider error (${provider}, ${upstream.status})${provider === 'gemini' ? `: ${detail || 'no detail'}` : ''}`);
     return sendJson(res, 502, {
       error:
         upstream.status === 401 || upstream.status === 403
-          ? 'The AI provider rejected the server credentials. The site owner should check AI_API_KEY.'
+          ? (provider === 'gemini'
+            ? 'The AI provider rejected the server credentials. The site owner should check AI_API_KEY.'
+            : 'Your API key was rejected. Check the key in ⚙️ API keys.')
           : 'The AI provider returned an error. Please try again in a moment.',
     });
   }
@@ -257,8 +293,9 @@ async function handleChat(req, res) {
         if (data === '[DONE]') continue;
         try {
           const parsed = JSON.parse(data);
-          const delta =
-            parsed?.choices?.[0]?.delta?.content || parsed?.choices?.[0]?.message?.content || '';
+          const delta = provider === 'anthropic'
+            ? (parsed?.type === 'content_block_delta' ? parsed?.delta?.text || '' : '')
+            : parsed?.choices?.[0]?.delta?.content || parsed?.choices?.[0]?.message?.content || '';
           if (delta) sendEvent({ delta });
         } catch {
           // Ignore keep-alive / non-JSON lines from compatible providers.
@@ -289,6 +326,7 @@ const server = http.createServer(async (req, res) => {
         assistantName: ASSISTANT_NAME,
         model: AI_MODEL,
         providerConfigured: Boolean(AI_API_KEY) || !AI_BASE_URL.includes('api.openai.com'),
+        models: MODELS,
       });
     }
 

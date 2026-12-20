@@ -73,6 +73,37 @@
         <p id="video-status" class="fineprint"></p>
         <a id="video-download" class="ghost" hidden download="yashutra-video.webm">⬇ Download video</a>
       </section>
+      <div class="model-bar">
+        <label for="model-picker">🤖 Model</label>
+        <select id="model-picker" aria-label="Choose AI model">
+          <optgroup label="Gemini — free, included">
+            <option value="gemini:gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite (fast, free)</option>
+            <option value="gemini:gemini-3.8-flash">Gemini 3.8 Flash (free)</option>
+            <option value="gemini:gemini-3.6-flash">Gemini 3.6 Flash (free)</option>
+            <option value="gemini:gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (free)</option>
+          </optgroup>
+          <optgroup label="GPT (OpenAI) — needs your API key">
+            <option value="openai:gpt-6.3-astra">GPT-6.3 Astra — needs your API key</option>
+            <option value="openai:gpt-6.2-sol">GPT-6.2 Sol — needs your API key</option>
+            <option value="openai:gpt-6.1-terra">GPT-6.1 Terra — needs your API key</option>
+            <option value="openai:gpt-6-luna">GPT-6 Luna — needs your API key</option>
+          </optgroup>
+          <optgroup label="Claude (Anthropic) — needs your API key">
+            <option value="anthropic:claude-fable-5-2">Claude Fable 5.2 — needs your API key</option>
+            <option value="anthropic:claude-opus-5-5">Claude Opus 5.5 — needs your API key</option>
+            <option value="anthropic:claude-sonnet-5-5">Claude Sonnet 5.5 — needs your API key</option>
+            <option value="anthropic:claude-haiku-5-5">Claude Haiku 5.5 — needs your API key</option>
+          </optgroup>
+        </select>
+        <button id="keys-open" class="ghost" type="button">⚙️ API keys</button>
+      </div>
+      <section id="keys-panel" class="keys-panel" hidden aria-label="Your API keys">
+        <h2>Your API keys</h2>
+        <p>GPT and Claude models need <strong>your own</strong> API key from OpenAI / Anthropic. Keys are saved only in this browser and sent only to that provider. Gemini models are free and need no key.</p>
+        <label>OpenAI API key <input id="openai-key" type="password" autocomplete="off" placeholder="sk-…" /></label>
+        <label>Anthropic API key <input id="anthropic-key" type="password" autocomplete="off" placeholder="sk-ant-…" /></label>
+        <div class="keys-actions"><button id="keys-save" type="button">Save keys</button><button id="keys-clear" class="ghost" type="button">Remove keys</button><span id="keys-status"></span></div>
+      </section>
       <form id="composer" class="composer">
         <label class="sr-only" for="input">Message</label>
         <textarea
