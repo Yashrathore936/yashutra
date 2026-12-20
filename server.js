@@ -13,6 +13,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const AI_BASE_URL = (process.env.AI_BASE_URL || 'https://api.openai.com/v1').trim().replace(/\/+$/, '');
 const AI_API_KEY = (process.env.AI_API_KEY || '').trim().replace(/^["']|["']$/g, '').trim();
 const AI_MODEL = (process.env.AI_MODEL || 'gpt-4o-mini').trim();
+const FREEAI_API_KEY = (process.env.FREEAI_API_KEY || '').trim();
 const ASSISTANT_NAME = process.env.ASSISTANT_NAME || 'Yashutra';
 const SYSTEM_PROMPT =
   process.env.SYSTEM_PROMPT ||
@@ -89,10 +90,12 @@ const MODELS = {
   gemini: ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.1-flash-lite'],
   openai: ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
   anthropic: ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+  freeai: ['auto/coding:free'],
 };
 const PROVIDER_URLS = {
   openai: 'https://api.openai.com/v1/chat/completions',
   anthropic: 'https://api.anthropic.com/v1/messages',
+  freeai: 'https://www.freeai.com/api/v1/chat/completions',
 };
 
 
@@ -369,7 +372,10 @@ async function handleChat(req, res) {
         throw Object.assign(new Error('That model is not available in Yashutra.'), { status: 400 });
       }
     }
-    if (provider !== 'gemini') {
+    if (provider === 'freeai' && !FREEAI_API_KEY) {
+      throw Object.assign(new Error('FreeAI is not configured yet. The site owner should check FREEAI_API_KEY.'), { status: 503 });
+    }
+    if (provider !== 'gemini' && provider !== 'freeai') {
       userKey = typeof body.apiKey === 'string' ? body.apiKey.trim() : '';
       if (!userKey || userKey.length > 512) {
         throw Object.assign(new Error('This model needs your own API key. Add it in ⚙️ API keys.'), { status: 400 });
@@ -394,6 +400,9 @@ async function handleChat(req, res) {
     } else if (provider === 'openai') {
       upstreamHeaders.Authorization = `Bearer ${userKey}`;
       upstreamBody = { model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], max_completion_tokens: MAX_TOKENS, stream: true };
+    } else if (provider === 'freeai') {
+      upstreamHeaders.Authorization = `Bearer ${FREEAI_API_KEY}`;
+      upstreamBody = { model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: TEMPERATURE, max_tokens: MAX_TOKENS, stream: true };
     } else {
       if (AI_API_KEY) upstreamHeaders.Authorization = `Bearer ${AI_API_KEY}`;
       upstreamBody = { model, messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...messages], temperature: TEMPERATURE, max_tokens: MAX_TOKENS, stream: true };
@@ -441,8 +450,8 @@ async function handleChat(req, res) {
     return sendJson(res, 502, {
       error:
         upstream.status === 401 || upstream.status === 403
-          ? (provider === 'gemini'
-            ? 'The AI provider rejected the server credentials. The site owner should check AI_API_KEY.'
+          ? (provider === 'gemini' || provider === 'freeai'
+            ? 'The AI provider rejected the server credentials. The site owner should check the server API key.'
             : 'Your API key was rejected. Check the key in ⚙️ API keys.')
           : 'The AI provider returned an error. Please try again in a moment.',
     });
@@ -540,6 +549,7 @@ const server = http.createServer(async (req, res) => {
         otpConfigured: OTP_CONFIGURED,
         googleConfigured: Boolean(GOOGLE_CLIENT_ID),
         googleClientId: GOOGLE_CLIENT_ID || null,
+        freeaiConfigured: Boolean(FREEAI_API_KEY),
         models: MODELS,
       });
     }

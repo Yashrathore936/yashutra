@@ -82,6 +82,9 @@
             <option value="gemini:gemini-3.6-flash">Gemini 3.6 Flash (free)</option>
             <option value="gemini:gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (free)</option>
           </optgroup>
+          <optgroup label="FreeAI — free, included">
+            <option value="freeai:auto/coding:free">FreeAI Coding (free)</option>
+          </optgroup>
           <optgroup label="GPT (OpenAI) — needs your API key">
             <option value="openai:gpt-6.3-astra">GPT-6.3 Astra — needs your API key</option>
             <option value="openai:gpt-6.2-sol">GPT-6.2 Sol — needs your API key</option>
@@ -99,7 +102,7 @@
       </div>
       <section id="keys-panel" class="keys-panel" hidden aria-label="Your API keys">
         <h2>Your API keys</h2>
-        <p>GPT and Claude models need <strong>your own</strong> API key from OpenAI / Anthropic. Keys are saved only in this browser and sent only to that provider. Gemini models are free and need no key.</p>
+        <p>GPT and Claude models need <strong>your own</strong> API key from OpenAI / Anthropic. Keys are saved only in this browser and sent only to that provider. Gemini and FreeAI models are free and need no key.</p>
         <label>OpenAI API key <input id="openai-key" type="password" autocomplete="off" placeholder="sk-…" /></label>
         <label>Anthropic API key <input id="anthropic-key" type="password" autocomplete="off" placeholder="sk-ant-…" /></label>
         <div class="keys-actions"><button id="keys-save" type="button">Save keys</button><button id="keys-clear" class="ghost" type="button">Remove keys</button><span id="keys-status"></span></div>

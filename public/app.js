@@ -112,11 +112,15 @@ async function sendMessage(text) {
   let answer = '';
 
   try {
-    const [provider, model] = (document.querySelector('#model-picker')?.value || 'gemini:gemini-3.5-flash-lite').split(':');
-    const apiKey = provider === 'gemini' ? '' : (localStorage.getItem(`yashutra-key-${provider}`) || '');
-    if (provider !== 'gemini' && !apiKey) {
+    const pickerValue = document.querySelector('#model-picker')?.value || 'gemini:gemini-3.5-flash-lite';
+    const sep = pickerValue.indexOf(':');
+    const provider = pickerValue.slice(0, sep);
+    const model = pickerValue.slice(sep + 1);
+    const needsOwnKey = provider === 'openai' || provider === 'anthropic';
+    const apiKey = needsOwnKey ? (localStorage.getItem(`yashutra-key-${provider}`) || '') : '';
+    if (needsOwnKey && !apiKey) {
       document.querySelector('#keys-panel').hidden = false;
-      throw new Error('This model needs your own API key. Paste it in ⚙️ API keys above, then send again. Gemini models are free.');
+      throw new Error('This model needs your own API key. Paste it in ⚙️ API keys above, then send again. Gemini and FreeAI models are free.');
     }
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -613,7 +617,7 @@ try {
 modelPicker?.addEventListener('change', () => {
   try { localStorage.setItem('yashutra-model', modelPicker.value); } catch {}
   const provider = modelPicker.value.split(':')[0];
-  if (provider !== 'gemini' && !localStorage.getItem(`yashutra-key-${provider}`)) keysPanel.hidden = false;
+  if ((provider === 'openai' || provider === 'anthropic') && !localStorage.getItem(`yashutra-key-${provider}`)) keysPanel.hidden = false;
 });
 document.querySelector('#keys-open')?.addEventListener('click', () => { keysPanel.hidden = !keysPanel.hidden; });
 document.querySelector('#keys-save')?.addEventListener('click', () => {
