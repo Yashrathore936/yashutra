@@ -79,33 +79,6 @@ async function fetchImageBuffer(target, timeoutMs) {
   // Reject tiny placeholder/error images Pollinations serves while busy.
   return body.length > 5000 ? { buffer: body, type } : null;
 }
-// Last-resort real-photo fallback: Wikimedia Commons keyword search
-// (free, no key). Used only when AI generation is rate-limited, so the
-// user still gets a relevant picture instead of an error.
-async function wikimediaFallback(prompt) {
-  const keywords = prompt.replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/)
-    .filter((w) => w.length > 2 && !/^(the|and|with|playing|cute|beautiful|picture|photo|image)$/i.test(w))
-    .slice(0, 4).join(' ') || prompt;
-  const api = 'https://commons.wikimedia.org/w/api.php?action=query&generator=search'
-    + `&gsrsearch=${encodeURIComponent(keywords + ' filetype:bitmap')}&gsrnamespace=6&gsrlimit=8`
-    + '&prop=imageinfo&iiprop=url|mime&iiurlwidth=1024&format=json';
-  const data = await fetch(api, {
-    headers: { 'User-Agent': 'Yashutra/1.0 (+https://yashutra.vercel.app)' },
-    signal: AbortSignal.timeout(12000),
-  }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  const pages = Object.values(data?.query?.pages || {})
-    .sort((a, b) => (a.index || 99) - (b.index || 99));
-  for (const page of pages) {
-    const info = page.imageinfo?.[0];
-    if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/.test(info.mime || '')) continue;
-    const got = await fetchImageBuffer(info.thumburl, 15000);
-    if (got) return got;
-    // Server egress may be blocked even when search worked; let the
-    // browser fetch the thumbnail directly from Wikimedia.
-    return { redirectUrl: info.thumburl };
-  }
-  return null;
-}
 async function handleImage(req, res, url) {
   const prompt = (url.searchParams.get('prompt') || '').trim().slice(0, 300);
   const style = IMAGE_STYLES[url.searchParams.get('style')] ? url.searchParams.get('style') : 'photo';
@@ -115,20 +88,13 @@ async function handleImage(req, res, url) {
   if (isRateLimited(req)) return sendJson(res, 429, { error: 'Too many pictures. Please wait a little and try again.' });
   const directUrl = buildImageUrl(prompt, style, seed);
   try {
-    // Pollinations free tier allows ~1 image/45s PER NETWORK. Serverless
-    // egress IPs are shared, so the proxy often hits 402 FREE_LIMIT even
-    // though the same URL works from the user's own browser. Strategy:
-    // 1) one proxy attempt, 2) Wikimedia photo fallback, 3) redirect the
-    // browser to Pollinations directly (user's own network limit).
-    // Rapid retries only deepen the limit, so do not loop here.
-    const forceFallback = url.searchParams.get('fallback') === 'photo';
-    let got = forceFallback ? null : await fetchImageBuffer(directUrl, 30000);
-    let source = 'pollinations';
-    if (!got && forceFallback) { got = await wikimediaFallback(prompt); source = 'wikimedia-fallback'; }
-    if (got?.redirectUrl) {
-      res.writeHead(302, { Location: got.redirectUrl, 'Cache-Control': 'no-store' });
-      return res.end();
-    }
+    // Only AI-generated images (Pollinations, nologo=true) — never
+    // copied/stock photos. Free tier ~1 image/45s per network and
+    // serverless egress IPs are shared, so if the proxy is limited we
+    // redirect the browser to Pollinations directly (user's own network
+    // limit); the client queues and retries for ~90s if AI is busy.
+    const got = await fetchImageBuffer(directUrl, 45000);
+    const source = 'pollinations-ai';
     if (!got) {
       res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store' });
       return res.end();
@@ -210,7 +176,7 @@ function setSecurityHeaders(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://image.pollinations.ai https://upload.wikimedia.org https://thumb.wikimedia.org https://picsum.photos https://fastly.picsum.photos; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://image.pollinations.ai; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'self'",
   );
 }
 

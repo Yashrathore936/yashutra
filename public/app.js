@@ -149,7 +149,7 @@ async function sendMessage(text) {
     try {
       bubble.innerHTML = renderMarkdown(`🎨 Creating your ${imageRequest.style === 'photo' ? '' : imageRequest.style.toUpperCase() + ' '}picture: **${imageRequest.prompt}** … please wait.`);
       const item = generateImage(imageRequest.prompt, imageRequest.style);
-      item.url = await loadImageWithFallback(item).catch(() => {
+      item.url = await loadImageWithFallback(item, (m) => { bubble.innerHTML = renderMarkdown(m); }).catch(() => {
         throw new Error('Picture could not be created. Please try again in a minute.');
       });
       bubble.replaceChildren();
@@ -336,11 +336,9 @@ function generateImage(prompt, style) {
   const url = imageUrl(prompt, style, seed);
   return { prompt, style, seed, url, at: Date.now() };
 }
-// Load via /api/image (server proxy, or redirect to Pollinations from the
-// user's own network when the shared server IP is rate-limited). If AI
-// generation still fails, fall back to a relevant real photo so the user
-// always gets a picture instead of an error.
-function probeImage(src, timeoutMs = 75000) {
+// Only AI-generated images — never copied/stock photos. If the AI is
+// busy/rate-limited, queue and retry for ~90 seconds with a wait message.
+function probeImage(src, timeoutMs = 30000) {
   return new Promise((resolve, reject) => {
     const probe = new Image();
     const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
@@ -349,15 +347,40 @@ function probeImage(src, timeoutMs = 75000) {
     probe.src = src;
   });
 }
-async function loadImageWithFallback(item) {
-  try { return await probeImage(item.url); }
-  catch {
-    try { return await probeImage(`${item.url}&fallback=photo`, 30000); }
-    catch {
-      // Ultimate guarantee: a real photo (random subject) beats an error.
-      return probeImage(`https://picsum.photos/seed/yashutra-${item.seed}/768/768`, 30000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// Remove any provider logo/watermark strip at the bottom by cropping
+// the bottom 7% on a canvas; returns a clean data URL for display/download.
+function cropLogoStrip(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const keep = Math.floor(img.naturalHeight * 0.93);
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth; canvas.height = keep;
+        canvas.getContext('2d').drawImage(img, 0, 0, img.naturalWidth, keep, 0, 0, img.naturalWidth, keep);
+        resolve(canvas.toDataURL('image/jpeg', 0.92));
+      } catch { resolve(src); }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
+async function loadImageWithFallback(item, onWait) {
+  const waits = [0, 15000, 20000, 25000]; // queue retries, ~90s total
+  let lastError;
+  for (let attempt = 0; attempt < waits.length; attempt++) {
+    if (waits[attempt]) {
+      onWait?.(`⏳ AI is busy — your picture is in queue, retrying in ${waits[attempt] / 1000} seconds… (try ${attempt + 1}/${waits.length})`);
+      await sleep(waits[attempt]);
     }
+    try {
+      const url = attempt === 0 ? item.url : imageUrl(item.prompt, item.style, Math.floor(Math.random() * 1000000000));
+      return await cropLogoStrip(await probeImage(url, 30000));
+    } catch (e) { lastError = e; }
   }
+  throw lastError || new Error('AI busy');
 }
 async function makePicture() {
   const prompt = imagePrompt.value.trim();
@@ -368,7 +391,7 @@ async function makePicture() {
   imageStatus.textContent = '🎨 Creating your picture… please wait (10–30 seconds).';
   imageResult.hidden = true;
   try {
-    const finalUrl = await loadImageWithFallback(item);
+    const finalUrl = await loadImageWithFallback(item, (m) => { imageStatus.textContent = m; });
     item.url = finalUrl;
     imageImg.src = finalUrl;
     imageCaption.textContent = prompt;

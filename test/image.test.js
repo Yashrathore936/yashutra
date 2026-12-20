@@ -21,15 +21,17 @@ test('create panel + chat image detection wired', () => {
   assert.match(app, /yashutra-images-v1/);
   assert.match(app, /chat-image-download/);
 });
-test('image fallback chain + mic + video recorder guards wired', () => {
+test('AI-only image queue retry + mic + video recorder guards wired', () => {
   const html = fs.readFileSync('public/index.html','utf8');
   const app = fs.readFileSync('public/app.js','utf8');
   const serverJs = fs.readFileSync('server.js','utf8');
-  assert.match(serverJs, /wikimediaFallback/);
-  assert.match(serverJs, /FREE_LIMIT|per network/);
-  assert.match(serverJs, /302/);
+  assert.doesNotMatch(serverJs, /wikimedia|picsum/i);
+  assert.doesNotMatch(app, /wikimedia|picsum|fallback=photo/i);
+  assert.match(serverJs, /nologo=true/);
+  assert.match(serverJs, /Only AI-generated/);
   assert.match(app, /loadImageWithFallback/);
-  assert.match(app, /fallback=photo/);
+  assert.match(app, /in queue, retrying/);
+  assert.match(app, /cropLogoStrip/);
   for (const id of ['chat-mic','video-mic','mic-lang']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(app, /startDictation/);
   assert.match(app, /hi-IN/);
