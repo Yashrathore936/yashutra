@@ -1406,62 +1406,117 @@ document.querySelector('#voice-speak')?.addEventListener('click', () => {
   speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   status.textContent='🔊 Speaking…';
 });
-// Shared mic dictation (Hindi/English) for chat, video prompt, voice tab.
+// Shared mic dictation for chat, video prompt, and voice tab.
+// No language selector: auto-detect Hindi/English and automatically try the
+// other language once if the first attempt hears nothing.
 let activeRecognition = null;
-function startDictation(targetEl, { lang = 'hi-IN', statusEl = null, buttonEl = null } = {}) {
+let activeDictation = null;
+function detectDictationLang(targetEl) {
+  const text = targetEl?.value || '';
+  if (/[\u0900-\u097F]/.test(text)) return 'hi-IN';
+  if (/[A-Za-z]{2,}/.test(text)) return 'en-IN';
+  try {
+    const saved = localStorage.getItem('yashutra-mic-lang');
+    if (saved === 'hi-IN' || saved === 'en-IN') return saved;
+  } catch {}
+  const browserLangs = navigator.languages?.length ? navigator.languages : [navigator.language || ''];
+  for (const lang of browserLangs) {
+    if (/^hi(?:-|$)/i.test(lang)) return 'hi-IN';
+    if (/^en(?:-|$)/i.test(lang)) return 'en-IN';
+  }
+  return 'hi-IN';
+}
+function startDictation(targetEl, { statusEl = null, buttonEl = null } = {}) {
   const say = (msg) => { if (statusEl) statusEl.textContent = msg; };
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Rec) {
-    say('🎤 Mic voice typing is not supported in this browser. Please use Chrome, or type your message.');
-    if (!statusEl) alert('🎤 Mic voice typing is not supported in this browser. Please use Chrome, or type your message.');
+    const msg = 'Mic voice typing is not supported in this browser. Please use Chrome, or type your message.';
+    say(msg);
+    if (!statusEl) alert(msg);
     targetEl?.focus();
     return;
   }
-  if (activeRecognition) { try { activeRecognition.stop(); } catch {} activeRecognition = null; return; }
-  const rec = new Rec();
-  activeRecognition = rec;
-  rec.lang = lang;
-  rec.interimResults = true;
-  rec.continuous = false;
+  if (activeRecognition) {
+    if (activeDictation) activeDictation.stopRequested = true;
+    try { activeRecognition.stop(); } catch {}
+    return;
+  }
+
+  const firstLang = detectDictationLang(targetEl);
+  const attempts = [firstLang, firstLang === 'hi-IN' ? 'en-IN' : 'hi-IN'];
   const base = targetEl.value ? targetEl.value.trim() + ' ' : '';
-  if (buttonEl) { buttonEl.textContent = '🔴'; buttonEl.classList.add('listening'); }
-  say(lang.startsWith('hi') ? '🎤 सुन रहा हूँ… बोलिए (Hindi/English).' : '🎤 Listening… speak now (Hindi/English).');
-  rec.onresult = (e) => {
-    let text = '';
-    for (const result of e.results) text += result[0].transcript;
-    targetEl.value = base + text;
-    if (targetEl === inputEl) autoResize();
-    say(`🎤 ${targetEl.value}`);
-  };
-  rec.onerror = (e) => {
-    say(e.error === 'not-allowed'
-      ? '🎤 Mic permission blocked. Allow microphone in browser settings, or type your message.'
-      : '🎤 Could not hear. Please tap mic and try again, or type your message.');
-  };
-  rec.onend = () => {
+  const session = { stopRequested: false };
+  activeDictation = session;
+  if (buttonEl) {
+    buttonEl.classList.add('listening');
+    buttonEl.setAttribute('aria-pressed', 'true');
+  }
+
+  const finish = () => {
     activeRecognition = null;
-    if (buttonEl) { buttonEl.textContent = '🎤'; buttonEl.classList.remove('listening'); }
+    if (activeDictation === session) activeDictation = null;
+    if (buttonEl) {
+      buttonEl.classList.remove('listening');
+      buttonEl.removeAttribute('aria-pressed');
+    }
     targetEl?.focus();
   };
-  try { rec.start(); } catch { say('🎤 Mic could not start. Please try again.'); }
+
+  const attempt = (index) => {
+    const lang = attempts[index];
+    const rec = new Rec();
+    activeRecognition = rec;
+    rec.lang = lang;
+    rec.interimResults = true;
+    rec.continuous = false;
+    let gotResult = false;
+    let errorCode = '';
+    say('Listening… speak now / बोलिए');
+    rec.onresult = (e) => {
+      let text = '';
+      for (const result of e.results) text += result[0].transcript;
+      if (!text.trim()) return;
+      gotResult = true;
+      targetEl.value = base + text;
+      if (targetEl === inputEl) autoResize();
+      try { localStorage.setItem('yashutra-mic-lang', /[\u0900-\u097F]/.test(text) ? 'hi-IN' : lang); } catch {}
+      say(targetEl.value);
+    };
+    rec.onerror = (e) => { errorCode = e.error || 'unknown'; };
+    rec.onend = () => {
+      const retryable = !gotResult && !session.stopRequested && index === 0 &&
+        (!errorCode || ['no-speech', 'language-not-supported', 'network'].includes(errorCode));
+      if (retryable) {
+        say('Listening… speak now / बोलिए');
+        attempt(1);
+        return;
+      }
+      if (!gotResult && !session.stopRequested) {
+        const msg = errorCode === 'not-allowed' || errorCode === 'service-not-allowed'
+          ? 'Mic permission blocked. Allow microphone in browser settings, or type your message.'
+          : 'Could not hear. Please tap mic and try again, or type your message.';
+        say(msg);
+        if (!statusEl && (errorCode === 'not-allowed' || errorCode === 'service-not-allowed')) alert(msg);
+      }
+      finish();
+    };
+    try {
+      rec.start();
+    } catch {
+      if (index === 0 && !session.stopRequested) attempt(1);
+      else { say('Mic could not start. Please try again.'); finish(); }
+    }
+  };
+  attempt(0);
 }
 document.querySelector('#chat-mic')?.addEventListener('click', (e) => {
-  startDictation(inputEl, {
-    lang: document.querySelector('#mic-lang')?.value || 'hi-IN',
-    buttonEl: e.currentTarget,
-  });
+  startDictation(inputEl, { buttonEl: e.currentTarget });
 });
 document.querySelector('#video-mic')?.addEventListener('click', (e) => {
-  const voice = document.querySelector('#video-voice')?.value;
-  startDictation(videoPrompt, {
-    lang: voice && voice !== 'off' ? voice : (document.querySelector('#mic-lang')?.value || 'hi-IN'),
-    statusEl: videoStatus,
-    buttonEl: e.currentTarget,
-  });
+  startDictation(videoPrompt, { statusEl: videoStatus, buttonEl: e.currentTarget });
 });
 document.querySelector('#voice-mic')?.addEventListener('click', (e) => {
-  startDictation(inputEl, {
-    lang: document.querySelector('#mic-lang')?.value || 'hi-IN',
+  startDictation(document.querySelector('#voice-text'), {
     statusEl: document.querySelector('#voice-status'),
     buttonEl: e.currentTarget,
   });

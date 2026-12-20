@@ -97,7 +97,7 @@
         <p>Describe your video. Yashutra animates it in your browser and gives you a downloadable WebM file with music tones and story chapters — free, no sign-up. Long videos render in real time, so 2–3 minute videos take 2–3 minutes to make. Keep this tab open. Voiceover plays during preview; downloaded WebM includes music tones — most browsers cannot capture speechSynthesis voice into the file.</p>
         <div class="video-controls">
           <input id="video-prompt" type="text" maxlength="120" placeholder="e.g. A sunrise over mountains with birds flying" />
-          <button id="video-mic" class="ghost" type="button" aria-label="Speak video idea" title="Speak video idea (Hindi/English)">🎤</button>
+          <button id="video-mic" class="ghost mic-btn" type="button" aria-label="Speak video idea" title="Speak video idea"><svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg></button>
           <select id="video-template" aria-label="YouTube template">
             <option value="kids">🧸 Kids rhyme</option>
             <option value="funny">😂 Funny cartoon</option>
@@ -177,7 +177,7 @@
         <div class="video-controls">
           <input id="voice-text" type="text" maxlength="500" placeholder="Type something to hear…" />
           <button id="voice-speak" type="button">🔊 Read aloud</button>
-          <button id="voice-mic" class="ghost" type="button">🎤 Speak</button>
+          <button id="voice-mic" class="ghost mic-btn" type="button" aria-label="Speak" title="Speak"><svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg></button>
         </div><p id="voice-status" class="fineprint"></p>
       </section>
       <div class="model-bar">
@@ -224,11 +224,7 @@
           placeholder="Message your assistant…"
           autocomplete="off"
         ></textarea>
-        <select id="mic-lang" aria-label="Mic language" title="Mic language">
-          <option value="hi-IN">हिंदी</option>
-          <option value="en-IN">English</option>
-        </select>
-        <button id="chat-mic" class="ghost mic-btn" type="button" aria-label="Speak message" title="Speak message (Hindi/English)">🎤</button>
+        <button id="chat-mic" class="ghost mic-btn" type="button" aria-label="Speak message" title="Speak message"><svg class="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 1 0-6 0v6a3 3 0 0 0 3 3Z"/><path d="M19 11a7 7 0 0 1-14 0"/><path d="M12 18v3"/><path d="M8 21h8"/></svg></button>
         <button id="send" type="submit">Send</button>
       </form>
       

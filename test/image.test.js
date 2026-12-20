@@ -44,9 +44,14 @@ test('AI-only image queue retry + mic + video recorder guards wired', () => {
   assert.match(app, /loadImageWithFallback/);
   assert.match(app, /retrying at/);
   assert.match(app, /cropLogoStrip/);
-  for (const id of ['chat-mic','video-mic','mic-lang']) assert.ok(html.includes(`id="${id}"`), id);
+  for (const id of ['chat-mic','video-mic','voice-mic']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.ok(!html.includes('id="mic-lang"'), 'no mic language selector');
+  assert.equal((html.match(/class="mic-icon"/g) || []).length, 3, 'standard SVG mic icon on all mic buttons');
+  assert.doesNotMatch(html, /id="(?:chat|video|voice)-mic"[^>]*>🎤/);
   assert.match(app, /startDictation/);
-  assert.match(app, /hi-IN/);
+  assert.match(app, /detectDictationLang/);
+  assert.match(app, /firstLang === 'hi-IN' \? 'en-IN' : 'hi-IN'/);
+  assert.doesNotMatch(app, /#mic-lang/);
   assert.match(app, /isTypeSupported/);
   assert.match(app, /not supported in this browser\. Please use Chrome/);
 });
