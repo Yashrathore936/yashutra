@@ -454,3 +454,65 @@ button.listening{color:#e33;border-color:#e33;outline:2px solid #e33;animation:p
 #modal-settings select{border:1px solid #555;border-radius:14px;padding:12px;background:#2f2f2f;color:#fff;font:inherit}
 .settings-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 #settings-clear-data{border-color:#e57373;color:#ffb3b3}
+
+/* Responsive layout normalization (2026-12-20): one type scale everywhere */
+html{font-size:16px;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{font-size:16px;line-height:1.5;overflow-x:hidden}
+.shell{width:min(920px,100%);min-width:0;padding:20px 20px 16px}
+.topbar{min-width:0}
+.brand{min-width:0}
+.brand h1{font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand p{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.actions{flex-wrap:wrap;justify-content:flex-end;min-width:0}
+.actions .ghost{font-size:14px;padding:8px 12px}
+.sidebar{font-size:15px}
+.sidebar-title{font-size:22px}
+.sidebar-nav button{font-size:15.5px;padding:11px 10px;gap:12px}
+.sidebar-nav button svg{width:21px;height:21px}
+.sidebar-row-main{font-size:14.5px}
+.sidebar-bottom h2{font-size:21px}
+.sidebar-bottom p{font-size:14.5px}
+.messages{font-size:16px;min-width:0}
+.message{min-width:0}
+.message .bubble{overflow-wrap:anywhere;word-break:break-word}
+.welcome h2{font-size:clamp(28px,5vw,44px)}
+.welcome p,.suggestions button{font-size:15.5px}
+.composer{min-width:0;width:100%}
+.composer textarea{flex:1 1 auto;min-width:0;width:100%;font-size:16px;line-height:1.45;overflow-wrap:anywhere;word-break:break-word;white-space:pre-wrap}
+.composer textarea::placeholder{font-size:16px;white-space:normal}
+.composer button{flex:0 0 auto}
+#send{font-size:15.5px}
+.model-bar{font-size:14.5px;min-width:0}
+.model-bar select{min-width:0;flex:1 1 200px;font-size:14.5px;text-overflow:ellipsis}
+.video-controls input,.video-controls select{min-width:0;font-size:15.5px}
+input,select,textarea{font-size:16px}
+@media(min-width:1400px){.shell{width:min(980px,100%)}}
+@media(max-width:1199px) and (min-width:900px){
+  .sidebar{width:248px}
+  body{padding-left:248px}
+  body.sidebar-collapsed{padding-left:0}
+  .shell{padding:16px 14px 12px}
+  .actions .ghost{padding:7px 10px;font-size:13.5px}
+}
+@media(max-width:899px){
+  .shell{padding:14px 12px 12px;gap:12px}
+  .topbar{align-items:flex-start}
+  .actions{justify-content:flex-start}
+  .messages{padding:18px 14px;border-radius:22px}
+  .composer{border-radius:20px;padding:8px;gap:8px}
+}
+@media(max-width:560px){
+  .shell{padding:12px 8px 10px}
+  .brand h1{font-size:18px}
+  .mark{width:38px;height:38px}
+  .actions .ghost{font-size:13px;padding:7px 9px}
+  .welcome h2{font-size:28px}
+  .suggestions{grid-template-columns:1fr}
+  .message{max-width:96%}
+  .composer{gap:6px}
+  #send{padding:11px 13px}
+  .mic-btn{width:40px;height:40px}
+  .model-bar select{flex-basis:100%}
+  .video-controls input{flex-basis:100%}
+  .sidebar{width:min(300px,86vw)}
+}
