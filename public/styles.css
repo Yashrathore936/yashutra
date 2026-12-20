@@ -219,7 +219,5 @@ textarea {
 #auth-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
 #auth-form input:focus{border-color:var(--accent)}
 #auth-submit{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;margin-top:4px}
-.auth-guest{width:100%;margin-top:12px;border:1px solid var(--border);background:transparent;color:var(--text);border-radius:16px;padding:13px;font-weight:700}
-.auth-guest:hover{border-color:var(--accent)}
 .auth-error{margin:0;color:#d64545;font-size:14px}
 .auth-note{margin:16px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}

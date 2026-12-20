@@ -348,7 +348,6 @@ if ('serviceWorker' in navigator) {
 // only as a salted SHA-256 hash; plaintext is never stored or sent.
 const ACCOUNTS_KEY = 'yashutra-accounts-v1';
 const SESSION_KEY = 'yashutra-session-v1';
-const GUEST_KEY = 'yashutra-guest-v1';
 const authScreen = document.querySelector('#auth-screen');
 const authForm = document.querySelector('#auth-form');
 const authError = document.querySelector('#auth-error');
@@ -401,12 +400,8 @@ function closeAuth() { authScreen.hidden = true; inputEl.focus(); }
 tabLogin?.addEventListener('click', () => setAuthMode('login'));
 tabSignup?.addEventListener('click', () => setAuthMode('signup'));
 authOpen?.addEventListener('click', () => { authScreen.hidden = false; });
-document.querySelector('#auth-guest')?.addEventListener('click', () => {
-  try { localStorage.setItem(GUEST_KEY, '1'); } catch {}
-  closeAuth();
-});
 logoutBtn?.addEventListener('click', () => {
-  try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(GUEST_KEY); } catch {}
+  try { localStorage.removeItem(SESSION_KEY); } catch {}
   refreshAuthUI();
   authScreen.hidden = false;
 });
@@ -445,4 +440,5 @@ authForm?.addEventListener('submit', async (event) => {
 });
 
 refreshAuthUI();
-if (!currentSession() && !localStorage.getItem(GUEST_KEY)) authScreen.hidden = false;
+try { localStorage.removeItem('yashutra-guest-v1'); } catch {}
+if (!currentSession()) authScreen.hidden = false;
