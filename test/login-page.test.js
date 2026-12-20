@@ -48,3 +48,13 @@ test('Google is real-or-honest, Apple/phone are coming soon', () => {
   assert.ok(serverJs.includes("url.pathname === '/api/auth/google'"));
   assert.ok(serverJs.includes('data.aud !== GOOGLE_CLIENT_ID'));
 });
+
+test('login side panel shows explorer image and Yashutra text', () => {
+  assert.ok(index.includes('class="auth-side"'));
+  assert.ok(index.includes('src="/explorer-girl.webp"'));
+  assert.ok(index.includes('Meet Yashutra — your AI friend'));
+  assert.ok(index.includes('Chat, create videos, ask anything, in Hindi and English. Free for everyone.'));
+  assert.ok(styles.includes('@media (max-width:760px)'));
+  assert.ok(serverJs.includes("'/explorer-girl.webp': ['explorer-girl.webp', 'image/webp']"));
+  assert.ok(fs.existsSync(path.join(root, 'public', 'explorer-girl.webp')));
+});

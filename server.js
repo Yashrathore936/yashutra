@@ -56,6 +56,7 @@ const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
 const OTP_MAX_SENDS_PER_HOUR = 5;
 
 const ICONS = require('./icons');
+const EXPLORER_WEBP_B64 = require('./explorer');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const STATIC_FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -69,6 +70,7 @@ const STATIC_FILES = {
   '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'],
   '/icon.svg': ['icon.svg', 'image/svg+xml'],
+  '/explorer-girl.webp': ['explorer-girl.webp', 'image/webp'],
   '/icon-192.png': ['icon-192.png', 'image/png'],
   '/icon-512.png': ['icon-512.png', 'image/png'],
   '/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png'],
@@ -559,6 +561,11 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname.startsWith('/icon-') && ICONS[url.pathname.slice(1)]) {
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
       return res.end(Buffer.from(ICONS[url.pathname.slice(1)], 'base64'));
+    }
+
+    if (req.method === 'GET' && url.pathname === '/explorer-girl.webp') {
+      res.writeHead(200, { 'Content-Type': 'image/webp', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(Buffer.from(EXPLORER_WEBP_B64, 'base64'));
     }
 
     if (req.method === 'GET' && STATIC_FILES[url.pathname]) {
