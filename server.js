@@ -100,6 +100,9 @@ async function wikimediaFallback(prompt) {
     if (!info?.thumburl || !/^image\/(jpeg|png|webp)$/.test(info.mime || '')) continue;
     const got = await fetchImageBuffer(info.thumburl, 15000);
     if (got) return got;
+    // Server egress may be blocked even when search worked; let the
+    // browser fetch the thumbnail directly from Wikimedia.
+    return { redirectUrl: info.thumburl };
   }
   return null;
 }
@@ -122,6 +125,10 @@ async function handleImage(req, res, url) {
     let got = forceFallback ? null : await fetchImageBuffer(directUrl, 30000);
     let source = 'pollinations';
     if (!got && forceFallback) { got = await wikimediaFallback(prompt); source = 'wikimedia-fallback'; }
+    if (got?.redirectUrl) {
+      res.writeHead(302, { Location: got.redirectUrl, 'Cache-Control': 'no-store' });
+      return res.end();
+    }
     if (!got) {
       res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store' });
       return res.end();
@@ -203,7 +210,7 @@ function setSecurityHeaders(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://image.pollinations.ai https://upload.wikimedia.org https://thumb.wikimedia.org; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' data: blob: https://*.googleusercontent.com https://image.pollinations.ai https://upload.wikimedia.org https://thumb.wikimedia.org https://picsum.photos https://fastly.picsum.photos; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'self'",
   );
 }
 
