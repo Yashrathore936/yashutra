@@ -374,3 +374,8 @@ textarea {
 .studio-tabs button.active{border-color:var(--accent);color:var(--accent)}
 #music-play,#code-make,#writing-make,#voice-speak{border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:700;padding:11px 16px}
 .chat-video{width:100%;border-radius:14px;display:block;margin:8px 0;background:#111}
+.mic-btn{flex:0 0 auto;font-size:18px}
+#mic-lang{flex:0 0 auto;border:1px solid var(--border);border-radius:14px;padding:10px 6px;background:transparent;color:var(--text);font:inherit}
+button.listening{outline:2px solid #e33;animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.55}}
+@media (max-width:560px){#mic-lang{display:none}}

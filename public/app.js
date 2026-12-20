@@ -130,7 +130,7 @@ async function sendMessage(text) {
       if (blob) {
         const dl = document.createElement('a');
         dl.className = 'chat-image-download'; dl.href = URL.createObjectURL(blob);
-        dl.download = 'yashutra-video.webm'; dl.textContent = '⬇ Download video';
+        dl.download = blob.type.includes('mp4') ? 'yashutra-video.mp4' : 'yashutra-video.webm'; dl.textContent = '⬇ Download video';
         bubble.append(dl);
         status.textContent = '✅ Video ready!';
       } else status.textContent = 'Watch above — download not supported in this browser.';
@@ -149,11 +149,8 @@ async function sendMessage(text) {
     try {
       bubble.innerHTML = renderMarkdown(`🎨 Creating your ${imageRequest.style === 'photo' ? '' : imageRequest.style.toUpperCase() + ' '}picture: **${imageRequest.prompt}** … please wait.`);
       const item = generateImage(imageRequest.prompt, imageRequest.style);
-      await new Promise((resolve, reject) => {
-        const probe = new Image();
-        probe.onload = resolve;
-        probe.onerror = () => reject(new Error('Picture could not be created. Please try again.'));
-        probe.src = item.url;
+      item.url = await loadImageWithFallback(item).catch(() => {
+        throw new Error('Picture could not be created. Please try again in a minute.');
       });
       bubble.replaceChildren();
       const intro = document.createElement('div');
@@ -339,6 +336,23 @@ function generateImage(prompt, style) {
   const url = imageUrl(prompt, style, seed);
   return { prompt, style, seed, url, at: Date.now() };
 }
+// Load via /api/image (server proxy, or redirect to Pollinations from the
+// user's own network when the shared server IP is rate-limited). If AI
+// generation still fails, fall back to a relevant real photo so the user
+// always gets a picture instead of an error.
+function probeImage(src, timeoutMs = 75000) {
+  return new Promise((resolve, reject) => {
+    const probe = new Image();
+    const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
+    probe.onload = () => { clearTimeout(timer); resolve(src); };
+    probe.onerror = () => { clearTimeout(timer); reject(new Error('load failed')); };
+    probe.src = src;
+  });
+}
+async function loadImageWithFallback(item) {
+  try { return await probeImage(item.url); }
+  catch { return probeImage(`${item.url}&fallback=photo`, 30000); }
+}
 async function makePicture() {
   const prompt = imagePrompt.value.trim();
   if (!prompt) { imageStatus.textContent = 'Please describe the picture first.'; imagePrompt.focus(); return; }
@@ -348,15 +362,11 @@ async function makePicture() {
   imageStatus.textContent = '🎨 Creating your picture… please wait (10–30 seconds).';
   imageResult.hidden = true;
   try {
-    await new Promise((resolve, reject) => {
-      const probe = new Image();
-      probe.onload = resolve;
-      probe.onerror = () => reject(new Error('load failed'));
-      probe.src = item.url;
-    });
-    imageImg.src = item.url;
+    const finalUrl = await loadImageWithFallback(item);
+    item.url = finalUrl;
+    imageImg.src = finalUrl;
     imageCaption.textContent = prompt;
-    imageDownload.href = item.url;
+    imageDownload.href = finalUrl;
     imageResult.hidden = false;
     imageStatus.textContent = '✅ Your picture is ready — download it below.';
     saveToGallery(item);
@@ -483,20 +493,28 @@ async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgres
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   const chapters = videoPlan(prompt, durationSec, template);
-  let recorder = null; const chunks = []; let audioCtx = null;
+  let recorder = null; const chunks = []; let audioCtx = null; let recorderMime = 'video/webm';
   if (window.MediaRecorder && canvas.captureStream) {
-    const stream = canvas.captureStream(30);
     try {
-      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      const dest = audioCtx.createMediaStreamDestination();
-      const notes = melodyNotes(prompt, VIDEO_TEMPLATES[template]?.mood || 'happy');
-      const totalNotes = Math.ceil(durationSec / 0.28);
-      scheduleMelody(audioCtx, dest, Array.from({length: totalNotes}, (_,i)=>notes[i % notes.length]), audioCtx.currentTime + 0.05);
-      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
-    } catch {}
-    recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
-    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.start(1000);
+      const stream = canvas.captureStream(30);
+      try {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') await audioCtx.resume().catch(() => {});
+        const dest = audioCtx.createMediaStreamDestination();
+        const notes = melodyNotes(prompt, VIDEO_TEMPLATES[template]?.mood || 'happy');
+        const totalNotes = Math.ceil(durationSec / 0.28);
+        scheduleMelody(audioCtx, dest, Array.from({length: totalNotes}, (_,i)=>notes[i % notes.length]), audioCtx.currentTime + 0.05);
+        dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+      } catch {}
+      // Safari/iOS do not support WebM recording; pick a supported type
+      // instead of throwing and leaving the UI stuck.
+      recorderMime = ['video/webm;codecs=vp9,opus', 'video/webm', 'video/mp4']
+        .find((m) => MediaRecorder.isTypeSupported?.(m)) || '';
+      recorder = new MediaRecorder(stream, recorderMime ? { mimeType: recorderMime } : undefined);
+      recorderMime = recorder.mimeType || recorderMime || 'video/webm';
+      recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      recorder.start(1000);
+    } catch { recorder = null; }
   }
   let spokenChapter = -1;
   const speakChapter = (chapter) => {
@@ -557,8 +575,13 @@ async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgres
   if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch {} }
   if (audioCtx) { try { await audioCtx.close(); } catch {} }
   if (!recorder) return null;
-  await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
-  return new Blob(chunks, { type: 'video/webm' });
+  await new Promise((resolve) => {
+    recorder.onstop = resolve;
+    try { if (recorder.state !== 'inactive') recorder.stop(); else resolve(); }
+    catch { resolve(); }
+    setTimeout(resolve, 3000);
+  });
+  return chunks.length ? new Blob(chunks, { type: recorderMime.split(';')[0] }) : null;
 }
 
 async function makeVideo() {
@@ -569,23 +592,31 @@ async function makeVideo() {
   const size = document.querySelector('#video-size')?.value || '16:9';
   if (size === '9:16') { videoCanvas.width = 540; videoCanvas.height = 960; }
   else { videoCanvas.width = 640; videoCanvas.height = 360; }
-  const voiceSel = document.querySelector('#video-voice');
-  if (voiceSel && voiceSel.value !== 'off') voiceSel.value = tpl.voice;
+  // Respect the user's own Style and Voice choices; template only sets
+  // beats/music mood (previously it silently overwrote voice + style).
+  const chosenStyle = videoStyle?.value || tpl.style;
   videoMake.disabled = true;
   videoDownload.hidden = true;
   videoStatus.textContent = durationSec >= 120
     ? `🎬 Making ${durationSec / 60} minute video with chapters… rendering takes ${durationSec / 60} minutes. Keep this tab open.`
     : '🎬 Creating your video with music… please wait.';
-  const blob = await renderAnimatedVideo(videoCanvas, prompt, tpl.style, durationSec,
-    (done, total, chapter) => { videoStatus.textContent = `🎬 ${chapter} — ${Math.floor(done)}s / ${total}s… keep tab open.`; }, document.querySelector('#video-voice')?.value || 'en-IN', templateKey);
-  if (blob) {
-    videoDownload.href = URL.createObjectURL(blob);
-    videoDownload.hidden = false;
-    videoStatus.textContent = '✅ Your video is ready — download it below.';
-  } else {
-    videoStatus.textContent = 'Video download is not supported in this browser, but you can watch the animation above.';
+  try {
+    const blob = await renderAnimatedVideo(videoCanvas, prompt, chosenStyle, durationSec,
+      (done, total, chapter) => { videoStatus.textContent = `🎬 ${chapter} — ${Math.floor(done)}s / ${total}s… keep tab open.`; }, document.querySelector('#video-voice')?.value || 'en-IN', templateKey);
+    if (blob) {
+      if (videoDownload.href.startsWith('blob:')) URL.revokeObjectURL(videoDownload.href);
+      videoDownload.href = URL.createObjectURL(blob);
+      videoDownload.download = blob.type.includes('mp4') ? 'yashutra-video.mp4' : 'yashutra-video.webm';
+      videoDownload.hidden = false;
+      videoStatus.textContent = '✅ Your video is ready — download it below.';
+    } else {
+      videoStatus.textContent = 'Video download is not supported in this browser, but you can watch the animation above. Try Chrome for download.';
+    }
+  } catch {
+    videoStatus.textContent = '❌ Video could not be made. Please tap Make video to try again.';
+  } finally {
+    videoMake.disabled = false;
   }
-  videoMake.disabled = false;
 }
 
 videoMake?.addEventListener('click', makeVideo);
@@ -1333,13 +1364,63 @@ document.querySelector('#voice-speak')?.addEventListener('click', () => {
   speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   status.textContent='🔊 Speaking…';
 });
-document.querySelector('#voice-mic')?.addEventListener('click', () => {
-  const status = document.querySelector('#voice-status');
+// Shared mic dictation (Hindi/English) for chat, video prompt, voice tab.
+let activeRecognition = null;
+function startDictation(targetEl, { lang = 'hi-IN', statusEl = null, buttonEl = null } = {}) {
+  const say = (msg) => { if (statusEl) statusEl.textContent = msg; };
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!Rec) { status.textContent='Mic voice typing not supported in this browser. Try Chrome.'; return; }
-  const rec = new Rec(); rec.lang='en-IN';
-  status.textContent='🎤 Listening… speak now.';
-  rec.onresult = (e) => { const text=e.results[0][0].transcript; inputEl.value=text; autoResize(); status.textContent=`Heard: ${text}`; };
-  rec.onerror = () => { status.textContent='Could not hear. Please try again.'; };
-  rec.start();
+  if (!Rec) {
+    say('🎤 Mic voice typing is not supported in this browser. Please use Chrome, or type your message.');
+    if (!statusEl) alert('🎤 Mic voice typing is not supported in this browser. Please use Chrome, or type your message.');
+    targetEl?.focus();
+    return;
+  }
+  if (activeRecognition) { try { activeRecognition.stop(); } catch {} activeRecognition = null; return; }
+  const rec = new Rec();
+  activeRecognition = rec;
+  rec.lang = lang;
+  rec.interimResults = true;
+  rec.continuous = false;
+  const base = targetEl.value ? targetEl.value.trim() + ' ' : '';
+  if (buttonEl) { buttonEl.textContent = '🔴'; buttonEl.classList.add('listening'); }
+  say(lang.startsWith('hi') ? '🎤 सुन रहा हूँ… बोलिए (Hindi/English).' : '🎤 Listening… speak now (Hindi/English).');
+  rec.onresult = (e) => {
+    let text = '';
+    for (const result of e.results) text += result[0].transcript;
+    targetEl.value = base + text;
+    if (targetEl === inputEl) autoResize();
+    say(`🎤 ${targetEl.value}`);
+  };
+  rec.onerror = (e) => {
+    say(e.error === 'not-allowed'
+      ? '🎤 Mic permission blocked. Allow microphone in browser settings, or type your message.'
+      : '🎤 Could not hear. Please tap mic and try again, or type your message.');
+  };
+  rec.onend = () => {
+    activeRecognition = null;
+    if (buttonEl) { buttonEl.textContent = '🎤'; buttonEl.classList.remove('listening'); }
+    targetEl?.focus();
+  };
+  try { rec.start(); } catch { say('🎤 Mic could not start. Please try again.'); }
+}
+document.querySelector('#chat-mic')?.addEventListener('click', (e) => {
+  startDictation(inputEl, {
+    lang: document.querySelector('#mic-lang')?.value || 'hi-IN',
+    buttonEl: e.currentTarget,
+  });
+});
+document.querySelector('#video-mic')?.addEventListener('click', (e) => {
+  const voice = document.querySelector('#video-voice')?.value;
+  startDictation(videoPrompt, {
+    lang: voice && voice !== 'off' ? voice : (document.querySelector('#mic-lang')?.value || 'hi-IN'),
+    statusEl: videoStatus,
+    buttonEl: e.currentTarget,
+  });
+});
+document.querySelector('#voice-mic')?.addEventListener('click', (e) => {
+  startDictation(inputEl, {
+    lang: document.querySelector('#mic-lang')?.value || 'hi-IN',
+    statusEl: document.querySelector('#voice-status'),
+    buttonEl: e.currentTarget,
+  });
 });
