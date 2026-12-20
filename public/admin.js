@@ -35,7 +35,7 @@ function loadUsers() {
   let accounts = {};
   try { accounts = JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}') || {}; } catch {}
   return Object.entries(accounts).map(([email, a]) => ({
-    name: a?.name || '—', email, createdAt: a?.createdAt || null,
+    name: a?.name || '—', email, phone: a?.phone || '—', createdAt: a?.createdAt || null,
   }));
 }
 
@@ -46,7 +46,7 @@ function renderUsers() {
   body.replaceChildren();
   for (const u of users) {
     const tr = document.createElement('tr');
-    for (const value of [u.name, u.email, u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—']) {
+    for (const value of [u.name, u.email, u.phone, u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—']) {
       const td = document.createElement('td');
       td.textContent = value;
       tr.append(td);

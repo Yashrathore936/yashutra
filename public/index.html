@@ -141,6 +141,46 @@
           <label>Email
             <input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com" required />
           </label>
+          <label id="phone-field" hidden>Phone number
+            <span class="phone-row">
+              <select id="auth-phone-cc" aria-label="Country code">
+                <option value="+91" selected>🇮🇳 +91</option>
+                <option value="+1">🇺🇸 +1</option>
+                <option value="+44">🇬🇧 +44</option>
+                <option value="+61">🇦🇺 +61</option>
+                <option value="+971">🇦🇪 +971</option>
+                <option value="+65">🇸🇬 +65</option>
+                <option value="+92">🇵🇰 +92</option>
+                <option value="+880">🇧🇩 +880</option>
+                <option value="+977">🇳🇵 +977</option>
+                <option value="+94">🇱🇰 +94</option>
+                <option value="+86">🇨🇳 +86</option>
+                <option value="+81">🇯🇵 +81</option>
+                <option value="+82">🇰🇷 +82</option>
+                <option value="+49">🇩🇪 +49</option>
+                <option value="+33">🇫🇷 +33</option>
+                <option value="+39">🇮🇹 +39</option>
+                <option value="+34">🇪🇸 +34</option>
+                <option value="+7">🇷🇺 +7</option>
+                <option value="+27">🇿🇦 +27</option>
+                <option value="+234">🇳🇬 +234</option>
+                <option value="+55">🇧🇷 +55</option>
+                <option value="+52">🇲🇽 +52</option>
+                <option value="+62">🇮🇩 +62</option>
+                <option value="+60">🇲🇾 +60</option>
+                <option value="+66">🇹🇭 +66</option>
+                <option value="+63">🇵🇭 +63</option>
+                <option value="+84">🇻🇳 +84</option>
+                <option value="+20">🇪🇬 +20</option>
+                <option value="+966">🇸🇦 +966</option>
+                <option value="+974">🇶🇦 +974</option>
+                <option value="+965">🇰🇼 +965</option>
+                <option value="+968">🇴🇲 +968</option>
+                <option value="+973">🇧🇭 +973</option>
+              </select>
+              <input id="auth-phone" type="tel" autocomplete="tel-national" inputmode="tel" placeholder="98765 43210" maxlength="20" />
+            </span>
+          </label>
           <label>Password
             <input id="auth-password" type="password" autocomplete="current-password" placeholder="••••••••" minlength="6" required />
           </label>
@@ -168,6 +208,17 @@
             </div>
             <button id="otp-verify" type="submit">Verify &amp; log in</button>
             <button id="otp-resend" class="auth-alt" type="button">Resend code</button>
+          </form>
+          <form id="otp-phone-form" novalidate hidden>
+            <p class="otp-sent">✅ Email verified! Add your phone number (optional).</p>
+            <label>Phone number
+              <span class="phone-row">
+                <select id="otp-phone-cc" aria-label="Country code"></select>
+                <input id="otp-phone" type="tel" autocomplete="tel-national" inputmode="tel" placeholder="98765 43210" maxlength="20" />
+              </span>
+            </label>
+            <button id="otp-phone-save" type="submit">Save phone &amp; continue</button>
+            <button id="otp-phone-skip" class="auth-alt" type="button">Skip for now</button>
           </form>
           <p id="otp-error" class="auth-error" role="alert" hidden></p>
           <button id="otp-back" class="auth-alt" type="button">← Back to password login</button>

@@ -274,3 +274,15 @@ textarea {
 .otp-box:focus{border-color:var(--accent)}
 #otp-error{margin:12px 0 0;text-align:center}
 #auth-form[hidden],.auth-tabs[hidden],.auth-divider[hidden],#otp-open[hidden]{display:none}
+
+/* Phone number (signup + optional OTP step) */
+.phone-row{display:flex;gap:8px}
+.phone-row select{border:1px solid var(--border);border-radius:14px;padding:13px 8px;background:transparent;color:var(--text);font:inherit;outline:0;max-width:118px}
+.phone-row select:focus{border-color:var(--accent)}
+.phone-row input{flex:1;min-width:0}
+#otp-phone-form{display:flex;flex-direction:column;gap:14px}
+#otp-phone-form[hidden]{display:none}
+#otp-phone-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+#otp-phone-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
+#otp-phone-form input:focus{border-color:var(--accent)}
+#otp-phone-save{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;cursor:pointer}

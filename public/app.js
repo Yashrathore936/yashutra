@@ -359,6 +359,7 @@ const authForm = document.querySelector('#auth-form');
 const authError = document.querySelector('#auth-error');
 const authSubmit = document.querySelector('#auth-submit');
 const nameField = document.querySelector('#name-field');
+const phoneField = document.querySelector('#phone-field');
 const tabLogin = document.querySelector('#tab-login');
 const tabSignup = document.querySelector('#tab-signup');
 const userChip = document.querySelector('#user-chip');
@@ -377,11 +378,49 @@ async function hashPassword(salt, password) {
   const digest = await crypto.subtle.digest('SHA-256', data);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
+// Normalize a phone number to international format (+<country><number>).
+// India (+91): exactly 10 digits starting 6-9 (trunk 0 / 91 prefix allowed).
+// Other countries: 6-12 digit national number; full +number also accepted.
+// Returns the normalized string, or null when invalid.
+// [phone-normalize:start]
+function normalizePhone(countryCode, raw) {
+  const cleaned = String(raw || '').replace(/[\s\-().]/g, '');
+  if (!cleaned) return null;
+  let digits;
+  if (cleaned.startsWith('+') || cleaned.startsWith('00')) {
+    digits = cleaned.replace(/^\+/, '').replace(/^00/, '');
+    if (!/^[1-9]\d{6,14}$/.test(digits)) return null;
+    if (digits.startsWith('91')) {
+      return /^91[6-9]\d{9}$/.test(digits) ? `+${digits}` : null;
+    }
+    return `+${digits}`;
+  }
+  if (!/^\d+$/.test(cleaned)) return null;
+  const cc = String(countryCode || '+91').replace(/\D/g, '');
+  digits = cleaned;
+  if (cc === '91') {
+    if (/^91[6-9]\d{9}$/.test(digits)) return `+${digits}`;
+    if (/^0[6-9]\d{9}$/.test(digits)) digits = digits.slice(1);
+    return /^[6-9]\d{9}$/.test(digits) ? `+91${digits}` : null;
+  }
+  if (digits.startsWith(cc) && digits.length > 10) return `+${digits}`;
+  if (digits.startsWith('0')) digits = digits.slice(1);
+  if (!/^[1-9]\d{5,11}$/.test(digits)) return null;
+  if (cc.length + digits.length > 15) return null;
+  return `+${cc}${digits}`;
+}
+// [phone-normalize:end]
+function phoneError(countryCode) {
+  return countryCode === '+91'
+    ? 'Please enter a valid 10-digit Indian phone number.'
+    : 'Please enter a valid phone number.';
+}
 function setAuthMode(mode) {
   authMode = mode;
   tabLogin.classList.toggle('active', mode === 'login');
   tabSignup.classList.toggle('active', mode === 'signup');
   nameField.hidden = mode !== 'signup';
+  if (phoneField) phoneField.hidden = mode !== 'signup';
   authSubmit.textContent = mode === 'signup' ? 'Create account' : 'Log in';
   document.querySelector('#auth-password').autocomplete =
     mode === 'signup' ? 'new-password' : 'current-password';
@@ -423,19 +462,25 @@ authForm?.addEventListener('submit', async (event) => {
   try {
     if (authMode === 'signup') {
       if (!name) return showAuthError('Please enter your name.');
+      const phoneCc = document.querySelector('#auth-phone-cc')?.value || '+91';
+      const phone = normalizePhone(phoneCc, document.querySelector('#auth-phone')?.value);
+      if (!phone) return showAuthError(phoneError(phoneCc));
       if (accounts[email]) return showAuthError('This email already has an account. Please log in.');
       const salt = [...crypto.getRandomValues(new Uint8Array(16))]
         .map((b) => b.toString(16).padStart(2, '0')).join('');
-      accounts[email] = { name, salt, hash: await hashPassword(salt, password), createdAt: new Date().toISOString() };
+      accounts[email] = { name, phone, salt, hash: await hashPassword(salt, password), createdAt: new Date().toISOString() };
       localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name, phone }));
     } else {
       const account = accounts[email];
       if (!account) return showAuthError('No account for this email in this browser. Please sign up first.');
+      if (!account.salt || !account.hash) {
+        return showAuthError('This account uses email OTP. Please use “Login with email OTP” below.');
+      }
       if ((await hashPassword(account.salt, password)) !== account.hash) {
         return showAuthError('Wrong password. Please try again.');
       }
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name: account.name }));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name: account.name, phone: account.phone || '' }));
     }
   } catch {
     return showAuthError('Something went wrong. Please try again.');
@@ -484,7 +529,29 @@ const otpEmailForm = document.querySelector('#otp-email-form');
 const otpCodeForm = document.querySelector('#otp-code-form');
 const otpError = document.querySelector('#otp-error');
 const otpBoxes = [...document.querySelectorAll('.otp-box')];
+const otpPhoneForm = document.querySelector('#otp-phone-form');
 let otpEmail = '';
+let otpPendingName = '';
+// Reuse the signup country-code list for the OTP phone step.
+try {
+  const source = document.querySelector('#auth-phone-cc');
+  const target = document.querySelector('#otp-phone-cc');
+  if (source && target && !target.options.length) target.innerHTML = source.innerHTML;
+} catch {}
+function finishOtpLogin(phone) {
+  const accounts = loadAccounts();
+  if (accounts[otpEmail] && phone) {
+    accounts[otpEmail].phone = phone;
+    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts)); } catch {}
+  }
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      email: otpEmail, name: otpPendingName, phone: phone || accounts[otpEmail]?.phone || '', method: 'otp',
+    }));
+  } catch {}
+  refreshAuthUI();
+  closeAuth();
+}
 
 function showOtpError(msg) { otpError.textContent = msg; otpError.hidden = !msg; }
 function nameFromEmail(email) {
@@ -529,6 +596,7 @@ document.querySelector('#otp-back')?.addEventListener('click', () => {
   document.querySelector('.auth-divider').hidden = false;
   otpEmailForm.hidden = false;
   otpCodeForm.hidden = true;
+  if (otpPhoneForm) otpPhoneForm.hidden = true;
   showOtpError('');
 });
 otpEmailForm?.addEventListener('submit', async (event) => {
@@ -573,15 +641,34 @@ otpCodeForm?.addEventListener('submit', async (event) => {
     await otpRequest('/api/otp/verify', { email: otpEmail, code });
     const accounts = loadAccounts();
     const name = accounts[otpEmail]?.name || nameFromEmail(otpEmail);
+    otpPendingName = name;
     if (!accounts[otpEmail]) {
       accounts[otpEmail] = { name, otp: true, createdAt: new Date().toISOString() };
       localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
     }
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ email: otpEmail, name, method: 'otp' }));
-    refreshAuthUI();
-    closeAuth();
+    if (!accounts[otpEmail]?.phone && otpPhoneForm) {
+      // Optional phone step: ask once, never block login.
+      otpCodeForm.hidden = true;
+      otpPhoneForm.hidden = false;
+      document.querySelector('#otp-phone')?.focus();
+    } else {
+      finishOtpLogin(accounts[otpEmail]?.phone || '');
+    }
   } catch (error) {
     showOtpError(error.message);
   }
   button.disabled = false;
+});
+
+otpPhoneForm?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const phoneCc = document.querySelector('#otp-phone-cc')?.value || '+91';
+  const phone = normalizePhone(phoneCc, document.querySelector('#otp-phone')?.value);
+  if (!phone) return showOtpError(phoneError(phoneCc));
+  showOtpError('');
+  finishOtpLogin(phone);
+});
+document.querySelector('#otp-phone-skip')?.addEventListener('click', () => {
+  showOtpError('');
+  finishOtpLogin('');
 });
