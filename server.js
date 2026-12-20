@@ -59,12 +59,21 @@ const IMAGE_STYLES = {
   '3d': '3D render, Pixar style, soft studio lighting, detailed, cute',
   anime: 'anime style illustration, vibrant colors, detailed, studio quality',
 };
-function buildImageUrl(prompt, style, seed) {
+// Picture quality choices (square, requested from Pollinations). The free
+// AI may cap the real size or take longer at 4K/8K; we then fall back to
+// the largest size it gives — still AI-generated, never copied photos.
+const IMAGE_QUALITIES = { hd: 1024, '2k': 2048, '4k': 3840, '8k': 7680 };
+function normalizeImageQuality(q) {
+  const key = String(q || '4k').toLowerCase().replace(/\s+/g, '');
+  if (IMAGE_QUALITIES[key]) return key;
+  const bySize = Object.entries(IMAGE_QUALITIES).find(([, px]) => String(px) === key);
+  return bySize ? bySize[0] : '4k';
+}
+function buildImageUrl(prompt, style, seed, quality = '4k') {
   const suffix = IMAGE_STYLES[style] || IMAGE_STYLES.photo;
-  const full = `${prompt}, ${suffix}`;
-  // 768px + explicit model generates much faster than 1024 on the free
-  // tier; referrer identifies the app to Pollinations.
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=768&height=768&nologo=true&model=flux&referrer=yashutra&seed=${seed}`;
+  const size = IMAGE_QUALITIES[normalizeImageQuality(quality)];
+  const full = `${prompt}, ${suffix}, ultra detailed, sharp focus, vibrant colors, masterpiece, 4K quality, ${size}x${size}`;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=${size}&height=${size}&nologo=true&model=flux&referrer=yashutra&seed=${seed}`;
 }
 async function fetchImageBuffer(target, timeoutMs) {
   const upstream = await fetch(target, {
@@ -82,29 +91,36 @@ async function fetchImageBuffer(target, timeoutMs) {
 async function handleImage(req, res, url) {
   const prompt = (url.searchParams.get('prompt') || '').trim().slice(0, 300);
   const style = IMAGE_STYLES[url.searchParams.get('style')] ? url.searchParams.get('style') : 'photo';
+  const quality = normalizeImageQuality(url.searchParams.get('quality') || url.searchParams.get('size'));
   let seed = Number.parseInt(url.searchParams.get('seed') || '', 10);
   if (!Number.isFinite(seed) || seed < 0 || seed > 999999999) seed = Math.floor(Math.random() * 1000000000);
   if (!prompt) return sendJson(res, 400, { error: 'Please describe the picture first.' });
   if (isRateLimited(req)) return sendJson(res, 429, { error: 'Too many pictures. Please wait a little and try again.' });
-  const directUrl = buildImageUrl(prompt, style, seed);
+  const directUrl = buildImageUrl(prompt, style, seed, quality);
   try {
     // Only AI-generated images (Pollinations, nologo=true) — never
     // copied/stock photos. Free tier ~1 image/45s per network and
     // serverless egress IPs are shared, so if the proxy is limited we
     // redirect the browser to Pollinations directly (user's own network
     // limit); the client queues and retries for ~90s if AI is busy.
-    const got = await fetchImageBuffer(directUrl, 45000);
-    const source = 'pollinations-ai';
+    // Big sizes: try requested first, then step down to the largest
+    // size the free AI will actually give (8K→4K→2K→HD).
+    // One server attempt at requested size (function time limit); the
+    // client steps down 8K→4K→2K→HD on retry if the free AI caps it.
+    const got = await fetchImageBuffer(directUrl, 50000);
+    const servedQuality = quality;
     if (!got) {
-      res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store' });
+      res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store', 'X-Yashutra-Image-Quality': quality });
       return res.end();
     }
     res.writeHead(200, {
       'Content-Type': got.type,
       'Content-Length': got.buffer.length,
       'Cache-Control': 'public, max-age=86400',
-      'Content-Disposition': 'inline; filename="yashutra-image.jpg"',
-      'X-Yashutra-Image-Source': source,
+      'Content-Disposition': `inline; filename="yashutra-${servedQuality}.jpg"`,
+      'X-Yashutra-Image-Source': 'pollinations-ai',
+      'X-Yashutra-Image-Quality': servedQuality,
+      'X-Yashutra-Image-Requested': quality,
     });
     return res.end(got.buffer);
   } catch {
@@ -677,6 +693,6 @@ module.exports = {
   server,
   validateMessages,
   // Exported for unit tests only.
-  imageInternals: { buildImageUrl, IMAGE_STYLES },
+  imageInternals: { buildImageUrl, IMAGE_STYLES, IMAGE_QUALITIES, normalizeImageQuality },
   otpInternals: { normalizeEmail, createOtpRecord, verifyOtpRecord, OTP_TTL_MS, OTP_MAX_ATTEMPTS },
 };

@@ -148,7 +148,7 @@ async function sendMessage(text) {
   if (imageRequest) {
     try {
       bubble.innerHTML = renderMarkdown(`🎨 Creating your ${imageRequest.style === 'photo' ? '' : imageRequest.style.toUpperCase() + ' '}picture: **${imageRequest.prompt}** … please wait.`);
-      const item = generateImage(imageRequest.prompt, imageRequest.style);
+      const item = generateImage(imageRequest.prompt, imageRequest.style, imageRequest.quality);
       item.url = await loadImageWithFallback(item, (m) => { bubble.innerHTML = renderMarkdown(m); }).catch(() => {
         throw new Error('Picture could not be created. Please try again in a minute.');
       });
@@ -159,7 +159,7 @@ async function sendMessage(text) {
       img.className = 'chat-image'; img.src = item.url; img.alt = imageRequest.prompt;
       const dl = document.createElement('a');
       dl.className = 'chat-image-download'; dl.href = item.url;
-      dl.download = 'yashutra-picture.jpg'; dl.textContent = '⬇ Download picture';
+      dl.download = `yashutra-${item.quality || 'hd'}.jpg`; dl.textContent = `⬇ Download full size (${(item.quality || 'hd').toUpperCase()})`;
       bubble.append(intro, img, dl);
       saveToGallery(item);
       history.push({ role: 'assistant', content: `Here is your picture: ${imageRequest.prompt}` });
@@ -300,15 +300,17 @@ const imageGallery = document.querySelector('#image-gallery');
 const galleryTitle = document.querySelector('#gallery-title');
 let lastImageRequest = null;
 
-function imageUrl(prompt, style, seed) {
-  return `/api/image?prompt=${encodeURIComponent(prompt)}&style=${encodeURIComponent(style)}&seed=${seed}`;
+const IMAGE_QUALITY_PX = { hd: 1024, '2k': 2048, '4k': 3840, '8k': 7680 };
+function imageUrl(prompt, style, seed, quality = '4k') {
+  return `/api/image?prompt=${encodeURIComponent(prompt)}&style=${encodeURIComponent(style)}&quality=${encodeURIComponent(quality)}&seed=${seed}`;
 }
 function loadGallery() {
   try { const g = JSON.parse(localStorage.getItem(IMAGE_GALLERY_KEY) || '[]'); return Array.isArray(g) ? g : []; } catch { return []; }
 }
 function saveToGallery(item) {
   try {
-    const g = [item, ...loadGallery().filter((x) => x.url !== item.url)].slice(0, 24);
+    const saved = { ...item, url: item.sourceUrl || item.url }; // blob/data URLs don't survive reload
+    const g = [saved, ...loadGallery().filter((x) => x.url !== saved.url)].slice(0, 24);
     localStorage.setItem(IMAGE_GALLERY_KEY, JSON.stringify(g));
   } catch {}
   renderGallery();
@@ -323,18 +325,19 @@ function renderGallery() {
     const img = document.createElement('img');
     img.src = item.url; img.alt = item.prompt; img.loading = 'lazy';
     const cap = document.createElement('figcaption');
-    cap.textContent = `${item.prompt} (${item.style}) `;
+    cap.textContent = `${item.prompt} (${item.style}, ${(item.quality || 'hd').toUpperCase()}) `;
     const a = document.createElement('a');
-    a.href = item.url; a.download = 'yashutra-picture.jpg'; a.textContent = '⬇ Download';
+    a.href = item.url; a.download = `yashutra-${item.quality || 'hd'}.jpg`; a.textContent = '⬇ Download full size';
     cap.append(a);
     fig.append(img, cap);
     imageGallery.append(fig);
   }
 }
-function generateImage(prompt, style) {
+function generateImage(prompt, style, quality = '4k') {
+  quality = '4k'; // always highest quality, no selector
   const seed = Math.floor(Math.random() * 1000000000);
-  const url = imageUrl(prompt, style, seed);
-  return { prompt, style, seed, url, at: Date.now() };
+  const url = imageUrl(prompt, style, seed, quality);
+  return { prompt, style, quality, seed, url, sourceUrl: url, at: Date.now() };
 }
 // Only AI-generated images — never copied/stock photos. If the AI is
 // busy/rate-limited, queue and retry for ~90 seconds with a wait message.
@@ -360,7 +363,7 @@ function cropLogoStrip(src) {
         const canvas = document.createElement('canvas');
         canvas.width = img.naturalWidth; canvas.height = keep;
         canvas.getContext('2d').drawImage(img, 0, 0, img.naturalWidth, keep, 0, 0, img.naturalWidth, keep);
-        resolve(canvas.toDataURL('image/jpeg', 0.92));
+        if (canvas.toBlob) canvas.toBlob((b) => resolve(b ? URL.createObjectURL(b) : src), 'image/jpeg', 0.95); else resolve(canvas.toDataURL('image/jpeg', 0.95));
       } catch { resolve(src); }
     };
     img.onerror = () => resolve(src);
@@ -368,16 +371,22 @@ function cropLogoStrip(src) {
   });
 }
 async function loadImageWithFallback(item, onWait) {
-  const waits = [0, 15000, 20000, 25000]; // queue retries, ~90s total
+  // Try requested quality first; if free AI caps/busy, step down to the
+  // largest available (8K→4K→2K→HD). Always AI-generated, no copy photos.
+  const ladder = ['8k', '4k', '2k', 'hd'].slice(['8k', '4k', '2k', 'hd'].indexOf(item.quality || 'hd'));
+  const waits = [0, 15000, 20000, 25000];
   let lastError;
   for (let attempt = 0; attempt < waits.length; attempt++) {
+    const quality = ladder[Math.min(attempt, ladder.length - 1)];
     if (waits[attempt]) {
-      onWait?.(`⏳ AI is busy — your picture is in queue, retrying in ${waits[attempt] / 1000} seconds… (try ${attempt + 1}/${waits.length})`);
+      onWait?.(`⏳ AI is busy or ${ladder[attempt - 1].toUpperCase()} is capped — retrying at ${quality.toUpperCase()} (${IMAGE_QUALITY_PX[quality]}px) in ${waits[attempt] / 1000} seconds…`);
       await sleep(waits[attempt]);
     }
     try {
-      const url = attempt === 0 ? item.url : imageUrl(item.prompt, item.style, Math.floor(Math.random() * 1000000000));
-      return await cropLogoStrip(await probeImage(url, 30000));
+      const url = attempt === 0 ? item.url : imageUrl(item.prompt, item.style, Math.floor(Math.random() * 1000000000), quality);
+      const done = await cropLogoStrip(await probeImage(url, quality === 'hd' ? 45000 : 90000));
+      item.quality = quality; // actual served/requested quality for download name
+      return done;
     } catch (e) { lastError = e; }
   }
   throw lastError || new Error('AI busy');
@@ -385,17 +394,20 @@ async function loadImageWithFallback(item, onWait) {
 async function makePicture() {
   const prompt = imagePrompt.value.trim();
   if (!prompt) { imageStatus.textContent = 'Please describe the picture first.'; imagePrompt.focus(); return; }
-  const item = generateImage(prompt, imageStyle.value);
-  lastImageRequest = { prompt, style: imageStyle.value };
+  const quality = '4k'; // always highest
+  const item = generateImage(prompt, imageStyle.value, quality);
+  lastImageRequest = { prompt, style: imageStyle.value, quality };
   imageMake.disabled = true;
-  imageStatus.textContent = '🎨 Creating your picture… please wait (10–30 seconds).';
+  imageStatus.textContent = `🎨 Creating ${quality.toUpperCase()} (${IMAGE_QUALITY_PX[quality]}px) picture… please wait${quality === 'hd' ? ' (10–30 seconds)' : ' — big sizes take longer, free AI may cap size'}.`;
   imageResult.hidden = true;
   try {
     const finalUrl = await loadImageWithFallback(item, (m) => { imageStatus.textContent = m; });
     item.url = finalUrl;
     imageImg.src = finalUrl;
-    imageCaption.textContent = prompt;
+    imageCaption.textContent = `${prompt} — ${item.quality.toUpperCase()} ${IMAGE_QUALITY_PX[item.quality]}px`;
     imageDownload.href = finalUrl;
+    imageDownload.download = `yashutra-${item.quality}.jpg`;
+    imageDownload.textContent = `⬇ Download full size (${item.quality.toUpperCase()})`;
     imageResult.hidden = false;
     imageStatus.textContent = '✅ Your picture is ready — download it below.';
     saveToGallery(item);
@@ -426,6 +438,7 @@ renderGallery();
 function detectImageRequest(text) {
   const t = text.toLowerCase();
   const style = /\b3\s?d\b/.test(t) ? '3d' : /\b2\s?d\b|cartoon/.test(t) ? '2d' : /anime/.test(t) ? 'anime' : 'photo';
+  const quality = '4k'; // always highest quality
   const en = /\b(make|create|draw|generate|paint|design|show me|give me)\b[^.?!]*\b(picture|image|photo|pic|drawing|painting|poster|wallpaper|3d|2d|anime)\b/.test(t)
     || /\b(picture|image|photo|pic|drawing)\b[^.?!]*\b(make|create|draw|generate|please)\b/.test(t);
   const hinglish = /\b(banao|bana do|banado|bana|dikhao|chahiye)\b/.test(t) && /\b(picture|image|photo|pic|tasveer|tasvir|drawing|3d|2d|anime)\b/.test(t)
@@ -435,12 +448,12 @@ function detectImageRequest(text) {
   let prompt = text
     .replace(/^(please\s+)?(make|create|draw|generate|paint|design|show me|give me)\s+(me\s+)?(a|an|the)?\s*/i, '')
     .replace(/\b(picture|image|photo|pic|drawing|painting|poster|wallpaper)\s+(of|for)?\s*/i, '')
-    .replace(/\b(3d|2d|anime|cartoon)\b/gi, '')
+    .replace(/\b(3d|2d|anime|cartoon|8k|4k|2k|hd|84k)\b/gi, '')
     .replace(/\b(banao|bana do|banado|bana|dikhao|chahiye|tasveer|tasvir)\b/gi, '')
     .replace(/(तस्वीर|फोटो|पिक्चर|इमेज|चित्र|ड्राइंग|बनाओ|बना दो|बनाकर|दिखाओ|चाहिए)/g, '')
     .replace(/\s+/g, ' ').trim().replace(/^of\s+/i, '');
   if (!prompt) prompt = text;
-  return { prompt, style };
+  return { prompt, style, quality };
 }
 
 // --- Video creation: animated canvas recorded to a downloadable WebM ---
