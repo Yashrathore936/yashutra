@@ -448,10 +448,23 @@ function wrapText(ctx, text, maxWidth) {
   return lines.slice(0, 4);
 }
 
-function videoPlan(prompt, durationSec) {
+
+const VIDEO_TEMPLATES = {
+  kids:      { label:'🧸 Kids rhyme', style:'meadow', mood:'kids', voice:'en-IN', beats:['Sing along!','Clap clap clap','Dance together','Again again!','Great job!'], prefix:'🎵' },
+  funny:     { label:'😂 Funny cartoon', style:'sunset', mood:'happy', voice:'en-IN', beats:['Wait for it…','Oh no!','Ha ha ha!','So funny!','The end 😂'], prefix:'😂' },
+  story:     { label:'📖 Story', style:'night', mood:'calm', voice:'en-IN', beats:['Once upon a time','The journey starts','A surprise comes','Working together','Happy ending'], prefix:'📖' },
+  facts:     { label:'🤯 Facts', style:'ocean', mood:'hero', voice:'en-IN', beats:['Did you know?','Fact number one','Amazing right?','One more fact','Follow for more!'], prefix:'🤯' },
+  motivational:{ label:'💪 Motivational', style:'sunset', mood:'hero', voice:'en-IN', beats:['You can do it','Never give up','Work hard daily','Believe in yourself','Your time is coming'], prefix:'💪' },
+  product:   { label:'🛍️ Product ad', style:'ocean', mood:'happy', voice:'en-IN', beats:['Look at this!','Best quality','Best price','Order now','Limited offer!'], prefix:'🛍️' },
+  news:      { label:'📰 News', style:'ocean', mood:'calm', voice:'en-IN', beats:['Breaking news','Main headline','Full details','What happens next','Stay updated'], prefix:'📰' },
+  song:      { label:'🎤 Song', style:'night', mood:'kids', voice:'hi-IN', beats:['Verse one','Chorus','Verse two','Chorus again','Finale'], prefix:'🎤' },
+};
+window.__yashutraVideoTemplates = VIDEO_TEMPLATES;
+
+function videoPlan(prompt, durationSec, template) {
   const chapterSec = 15;
   const count = Math.max(1, Math.ceil(durationSec / chapterSec));
-  const beats = ['Beginning','The journey starts','A surprise comes','Working together','The big moment','Happy ending','New adventure','Celebration','The lesson','Finale'];
+  const beats = (VIDEO_TEMPLATES[template]?.beats) || ['Beginning','The journey starts','A surprise comes','Working together','The big moment','Happy ending','New adventure','Celebration','The lesson','Finale'];
   return Array.from({ length: count }, (_, i) => ({
     title: `Chapter ${i + 1}: ${beats[i % beats.length]}`,
     text: i === 0 ? prompt : `${prompt} — ${beats[i % beats.length].toLowerCase()}`,
@@ -460,7 +473,7 @@ function videoPlan(prompt, durationSec) {
 }
 window.__yashutraVideoPlan = videoPlan;
 
-async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgress, voiceLang = 'en-IN') {
+async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgress, voiceLang = 'en-IN', template = 'story') {
   const themes = Object.values(VIDEO_THEMES);
   const baseTheme = VIDEO_THEMES[style] || VIDEO_THEMES.sunset;
   const rand = seedFrom(prompt + style);
@@ -469,14 +482,14 @@ async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgres
   }));
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
-  const chapters = videoPlan(prompt, durationSec);
+  const chapters = videoPlan(prompt, durationSec, template);
   let recorder = null; const chunks = []; let audioCtx = null;
   if (window.MediaRecorder && canvas.captureStream) {
     const stream = canvas.captureStream(30);
     try {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       const dest = audioCtx.createMediaStreamDestination();
-      const notes = melodyNotes(prompt, 'happy');
+      const notes = melodyNotes(prompt, VIDEO_TEMPLATES[template]?.mood || 'happy');
       const totalNotes = Math.ceil(durationSec / 0.28);
       scheduleMelody(audioCtx, dest, Array.from({length: totalNotes}, (_,i)=>notes[i % notes.length]), audioCtx.currentTime + 0.05);
       dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
@@ -530,7 +543,7 @@ async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgres
       ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 12;
       ctx.font = '700 20px Inter, system-ui, sans-serif';
-      ctx.fillText(chapter.title, W / 2, 42);
+      ctx.fillText(`${VIDEO_TEMPLATES[template]?.prefix || ''} ${chapter.title}`, W / 2, 42);
       ctx.font = '700 32px Inter, system-ui, sans-serif';
       wrapText(ctx, chapter.text, W - 110).forEach((line, i) => ctx.fillText(line, W / 2, H * 0.30 + i * 40));
       ctx.font = '600 16px Inter, system-ui, sans-serif';
@@ -551,13 +564,20 @@ async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgres
 async function makeVideo() {
   const prompt = videoPrompt.value.trim() || 'A beautiful Yashutra video';
   const durationSec = Number(document.querySelector('#video-length')?.value || 30);
+  const templateKey = document.querySelector('#video-template')?.value || 'story';
+  const tpl = VIDEO_TEMPLATES[templateKey] || VIDEO_TEMPLATES.story;
+  const size = document.querySelector('#video-size')?.value || '16:9';
+  if (size === '9:16') { videoCanvas.width = 540; videoCanvas.height = 960; }
+  else { videoCanvas.width = 640; videoCanvas.height = 360; }
+  const voiceSel = document.querySelector('#video-voice');
+  if (voiceSel && voiceSel.value !== 'off') voiceSel.value = tpl.voice;
   videoMake.disabled = true;
   videoDownload.hidden = true;
   videoStatus.textContent = durationSec >= 120
     ? `🎬 Making ${durationSec / 60} minute video with chapters… rendering takes ${durationSec / 60} minutes. Keep this tab open.`
     : '🎬 Creating your video with music… please wait.';
-  const blob = await renderAnimatedVideo(videoCanvas, prompt, videoStyle.value, durationSec,
-    (done, total, chapter) => { videoStatus.textContent = `🎬 ${chapter} — ${Math.floor(done)}s / ${total}s… keep tab open.`; }, document.querySelector('#video-voice')?.value || 'en-IN');
+  const blob = await renderAnimatedVideo(videoCanvas, prompt, tpl.style, durationSec,
+    (done, total, chapter) => { videoStatus.textContent = `🎬 ${chapter} — ${Math.floor(done)}s / ${total}s… keep tab open.`; }, document.querySelector('#video-voice')?.value || 'en-IN', templateKey);
   if (blob) {
     videoDownload.href = URL.createObjectURL(blob);
     videoDownload.hidden = false;

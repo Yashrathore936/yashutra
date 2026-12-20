@@ -97,6 +97,20 @@
         <p>Describe your video. Yashutra animates it in your browser and gives you a downloadable WebM file with music tones and story chapters — free, no sign-up. Long videos render in real time, so 2–3 minute videos take 2–3 minutes to make. Keep this tab open. Voiceover plays during preview; downloaded WebM includes music tones — most browsers cannot capture speechSynthesis voice into the file.</p>
         <div class="video-controls">
           <input id="video-prompt" type="text" maxlength="120" placeholder="e.g. A sunrise over mountains with birds flying" />
+          <select id="video-template" aria-label="YouTube template">
+            <option value="kids">🧸 Kids rhyme</option>
+            <option value="funny">😂 Funny cartoon</option>
+            <option value="story">📖 Story</option>
+            <option value="facts">🤯 Facts / Did you know</option>
+            <option value="motivational">💪 Motivational</option>
+            <option value="product">🛍️ Product / Reel ad</option>
+            <option value="news">📰 News style</option>
+            <option value="song">🎤 Song / lyrics</option>
+          </select>
+          <select id="video-size" aria-label="Video size">
+            <option value="16:9">16:9 YouTube</option>
+            <option value="9:16">9:16 Shorts/Reel</option>
+          </select>
           <select id="video-style" aria-label="Style">
             <option value="sunset">Sunset</option>
             <option value="ocean">Ocean</option>
