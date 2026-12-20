@@ -1,0 +1,21 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+test('free models are first/default and clearly need no key; paid models are labelled', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  const app = fs.readFileSync('public/app.js', 'utf8');
+  const freeGemini = html.indexOf('✅ FREE — no key needed (Gemini)');
+  const freeAi = html.indexOf('✅ FREE — no key needed (FreeAI)');
+  const paidGpt = html.indexOf('💳 PAID — your own API key needed (GPT / OpenAI)');
+  const paidClaude = html.indexOf('💳 PAID — your own API key needed (Claude / Anthropic)');
+  assert.ok(freeGemini > -1 && freeGemini < freeAi && freeAi < paidGpt && paidGpt < paidClaude);
+  assert.match(html, /<option value="gemini:gemini-3\.5-flash-lite" selected>✅ Gemini 3\.5 Flash-Lite — FREE, no key needed<\/option>/);
+  assert.equal((html.match(/— FREE, no key needed<\/option>/g) || []).length, 5);
+  assert.equal((html.match(/— Paid, your own API key needed<\/option>/g) || []).length, 8);
+  assert.match(html, /✅ Free model selected — no API key needed\./);
+  assert.match(app, /FREE_PROVIDERS = new Set\(\['gemini', 'freeai'\]\)/);
+  assert.match(app, /if \(FREE_PROVIDERS\.has\(provider\)\) \{\s+keysPanel\.hidden = true;/);
+  assert.match(app, /const needsOwnKey = provider === 'openai' \|\| provider === 'anthropic';/);
+  assert.match(app, /modelPicker\.value = 'gemini:gemini-3\.5-flash-lite';/);
+});

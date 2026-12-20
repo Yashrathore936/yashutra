@@ -120,7 +120,7 @@ async function sendMessage(text) {
     const apiKey = needsOwnKey ? (localStorage.getItem(`yashutra-key-${provider}`) || '') : '';
     if (needsOwnKey && !apiKey) {
       document.querySelector('#keys-panel').hidden = false;
-      throw new Error('This model needs your own API key. Paste it in ⚙️ API keys above, then send again. Gemini and FreeAI models are free.');
+      throw new Error('This paid model needs your own API key. Paste it in ⚙️ Paid model API keys above, or choose a ✅ FREE Gemini/FreeAI model — those never need a key.');
     }
     const response = await fetch('/api/chat', {
       method: 'POST',
@@ -610,14 +610,41 @@ if (!currentSession()) authScreen.hidden = false;
 // --- Model picker + bring-your-own-key (keys only in this browser) ---
 const modelPicker = document.querySelector('#model-picker');
 const keysPanel = document.querySelector('#keys-panel');
+const modelKeyNote = document.querySelector('#model-key-note');
+const FREE_PROVIDERS = new Set(['gemini', 'freeai']);
+const PAID_PROVIDERS = new Set(['openai', 'anthropic']);
+function refreshModelKeyUI() {
+  if (!modelPicker) return;
+  const provider = modelPicker.value.split(':')[0];
+  if (FREE_PROVIDERS.has(provider)) {
+    keysPanel.hidden = true;
+    if (modelKeyNote) modelKeyNote.textContent = '✅ Free model selected — no API key needed.';
+  } else if (PAID_PROVIDERS.has(provider)) {
+    const hasKey = Boolean(localStorage.getItem(`yashutra-key-${provider}`));
+    keysPanel.hidden = hasKey;
+    if (modelKeyNote) modelKeyNote.textContent = hasKey
+      ? '💳 Paid model selected — your saved API key will be used.'
+      : '💳 Paid model selected — your own API key is needed. Or choose a ✅ FREE model above.';
+  }
+}
 try {
   const savedModel = localStorage.getItem('yashutra-model');
-  if (savedModel && [...modelPicker.options].some((o) => o.value === savedModel)) modelPicker.value = savedModel;
+  if (savedModel && [...modelPicker.options].some((o) => o.value === savedModel)) {
+    const savedProvider = savedModel.split(':')[0];
+    // Never reopen on a paid model that would immediately ask for a key:
+    // fall back to the free Gemini default instead.
+    if (!PAID_PROVIDERS.has(savedProvider) || localStorage.getItem(`yashutra-key-${savedProvider}`)) {
+      modelPicker.value = savedModel;
+    } else {
+      modelPicker.value = 'gemini:gemini-3.5-flash-lite';
+      localStorage.setItem('yashutra-model', modelPicker.value);
+    }
+  }
 } catch {}
+refreshModelKeyUI();
 modelPicker?.addEventListener('change', () => {
   try { localStorage.setItem('yashutra-model', modelPicker.value); } catch {}
-  const provider = modelPicker.value.split(':')[0];
-  if ((provider === 'openai' || provider === 'anthropic') && !localStorage.getItem(`yashutra-key-${provider}`)) keysPanel.hidden = false;
+  refreshModelKeyUI();
 });
 document.querySelector('#keys-open')?.addEventListener('click', () => { keysPanel.hidden = !keysPanel.hidden; });
 document.querySelector('#keys-save')?.addEventListener('click', () => {
@@ -627,6 +654,7 @@ document.querySelector('#keys-save')?.addEventListener('click', () => {
     document.querySelector(`#${provider}-key`).value = '';
   }
   document.querySelector('#keys-status').textContent = 'Saved in this browser ✅';
+  refreshModelKeyUI();
 });
 document.querySelector('#keys-clear')?.addEventListener('click', () => {
   localStorage.removeItem('yashutra-key-openai');
