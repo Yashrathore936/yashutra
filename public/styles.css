@@ -254,3 +254,23 @@ textarea {
 .keys-panel input{border:1px solid var(--border);border-radius:14px;padding:12px;background:transparent;color:var(--text);font:inherit}
 .keys-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px}
 #keys-save{border:0;border-radius:14px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:11px 18px}
+
+/* Email OTP login */
+.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0 14px;color:var(--muted);font-size:13px}
+.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--border)}
+.auth-alt{width:100%;border:1px solid var(--border);border-radius:16px;background:transparent;color:var(--text);font-weight:700;padding:13px;margin-top:8px;cursor:pointer}
+.auth-alt:hover{border-color:var(--accent)}
+#otp-panel{text-align:left;margin-top:6px}
+#otp-email-form,#otp-code-form{display:flex;flex-direction:column;gap:14px}
+#otp-email-form[hidden],#otp-code-form[hidden],#otp-panel[hidden]{display:none}
+#otp-email-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+#otp-email-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
+#otp-email-form input:focus{border-color:var(--accent)}
+#otp-send,#otp-verify{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;cursor:pointer}
+#otp-send:disabled,#otp-verify:disabled{opacity:.55;cursor:wait}
+.otp-sent{margin:0;color:var(--muted);font-size:14px;text-align:center}
+.otp-boxes{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.otp-box{width:100%;aspect-ratio:1;text-align:center;font-size:24px;font-weight:800;border:1px solid var(--border);border-radius:14px;background:transparent;color:var(--text);outline:0;padding:0}
+.otp-box:focus{border-color:var(--accent)}
+#otp-error{margin:12px 0 0;text-align:center}
+#auth-form[hidden],.auth-tabs[hidden],.auth-divider[hidden],#otp-open[hidden]{display:none}

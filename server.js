@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -30,6 +31,20 @@ const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX || 30);
 const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 10 * 60 * 1000);
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS || 60000);
+
+// Email OTP login via Resend. The owner sets RESEND_API_KEY in the hosting
+// panel; without it the OTP endpoints return a clear 503 and password login
+// keeps working. Codes are stored only as salted hashes, never logged.
+// NOTE: storage is in-memory, so on serverless (Vercel) a code lives only in
+// the warm function instance that created it — if verify lands on a cold
+// instance the user may need to request a fresh code. A shared store
+// (e.g. Upstash Redis) would remove that limit.
+const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
+const OTP_FROM = (process.env.OTP_FROM || 'Yashutra <onboarding@resend.dev>').trim();
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const OTP_MAX_SENDS_PER_HOUR = 5;
 
 const ICONS = require('./icons');
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -140,6 +155,145 @@ function readJsonBody(req) {
     });
     req.on('error', reject);
   });
+}
+
+// --- Email OTP ---
+const otpStore = new Map(); // email -> { salt, hash, expiresAt, attempts }
+const otpSendLog = new Map(); // email -> [timestamps]
+const otpIpBuckets = new Map(); // ip -> [timestamps]
+
+function normalizeEmail(input) {
+  if (typeof input !== 'string') return '';
+  const email = input.trim().toLowerCase();
+  return email.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? email : '';
+}
+
+function hashOtp(salt, email, code) {
+  return crypto.createHash('sha256').update(`${salt}:${email}:${code}`).digest('hex');
+}
+
+function createOtpRecord(email, code, now = Date.now()) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  return { salt, hash: hashOtp(salt, email, code), expiresAt: now + OTP_TTL_MS, attempts: 0 };
+}
+
+// Returns { ok: true } or { ok: false, reason }. Mutates attempts.
+function verifyOtpRecord(record, email, code, now = Date.now()) {
+  if (!record) return { ok: false, reason: 'no-code' };
+  if (now > record.expiresAt) return { ok: false, reason: 'expired' };
+  if (record.attempts >= OTP_MAX_ATTEMPTS) return { ok: false, reason: 'too-many-attempts' };
+  record.attempts += 1;
+  const candidate = Buffer.from(hashOtp(record.salt, email, code), 'hex');
+  const expected = Buffer.from(record.hash, 'hex');
+  const match = candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
+  if (!match) {
+    return { ok: false, reason: record.attempts >= OTP_MAX_ATTEMPTS ? 'too-many-attempts' : 'wrong-code' };
+  }
+  return { ok: true };
+}
+
+function otpIpLimited(req, max) {
+  const now = Date.now();
+  const ip = clientIp(req);
+  const bucket = (otpIpBuckets.get(ip) || []).filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  bucket.push(now);
+  otpIpBuckets.set(ip, bucket);
+  return bucket.length > max;
+}
+
+async function handleOtpSend(req, res) {
+  if (otpIpLimited(req, 10)) {
+    return sendJson(res, 429, { error: 'Too many code requests. Please wait a few minutes.' });
+  }
+  let email = '';
+  try {
+    email = normalizeEmail((await readJsonBody(req)).email);
+  } catch (error) {
+    return sendJson(res, error.status || 400, { error: error.message });
+  }
+  if (!email) return sendJson(res, 400, { error: 'Please enter a valid email.' });
+  if (!RESEND_API_KEY) {
+    return sendJson(res, 503, {
+      error: 'OTP email not configured yet. Please use password login for now.',
+      otpConfigured: false,
+    });
+  }
+
+  const now = Date.now();
+  const sends = (otpSendLog.get(email) || []).filter((t) => now - t < 60 * 60 * 1000);
+  if (sends.length && now - sends[sends.length - 1] < OTP_RESEND_COOLDOWN_MS) {
+    return sendJson(res, 429, { error: 'Please wait 1 minute before asking for a new code.' });
+  }
+  if (sends.length >= OTP_MAX_SENDS_PER_HOUR) {
+    return sendJson(res, 429, { error: 'Too many codes for this email. Try again in an hour.' });
+  }
+
+  const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
+  otpStore.set(email, createOtpRecord(email, code, now));
+  sends.push(now);
+  otpSendLog.set(email, sends);
+  if (otpStore.size > 10000) {
+    for (const [key, record] of otpStore) if (now > record.expiresAt) otpStore.delete(key);
+  }
+
+  let upstream;
+  try {
+    const resendBase = (process.env.RESEND_BASE_URL || 'https://api.resend.com').replace(/\/+$/, '');
+    upstream = await fetch(`${resendBase}/emails`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${RESEND_API_KEY}` },
+      body: JSON.stringify({
+        from: OTP_FROM,
+        to: [email],
+        subject: `${code} is your Yashutra login code`,
+        text: `Your Yashutra login code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`,
+        html: `<p>Your Yashutra login code is:</p><p style="font-size:32px;font-weight:800;letter-spacing:6px">${code}</p><p>It works for 10 minutes. If you did not ask for this code, ignore this email.</p>`,
+      }),
+    });
+  } catch (error) {
+    otpStore.delete(email);
+    console.error('OTP email fetch failed:', error && error.name);
+    return sendJson(res, 502, { error: 'Could not send the code email. Please try again.' });
+  }
+  if (!upstream.ok) {
+    otpStore.delete(email);
+    // Status only — never log the code or the recipient.
+    console.error(`OTP email provider error (${upstream.status})`);
+    return sendJson(res, 502, { error: 'Could not send the code email. Please try again.' });
+  }
+  return sendJson(res, 200, { ok: true, message: 'Code sent. Check your email.' });
+}
+
+async function handleOtpVerify(req, res) {
+  if (otpIpLimited(req, 30)) {
+    return sendJson(res, 429, { error: 'Too many attempts. Please wait a few minutes.' });
+  }
+  let email = '';
+  let code = '';
+  try {
+    const body = await readJsonBody(req);
+    email = normalizeEmail(body.email);
+    code = typeof body.code === 'string' ? body.code.trim() : '';
+  } catch (error) {
+    return sendJson(res, error.status || 400, { error: error.message });
+  }
+  if (!email) return sendJson(res, 400, { error: 'Please enter a valid email.' });
+  if (!/^\d{6}$/.test(code)) return sendJson(res, 400, { error: 'Enter the 6-digit code from your email.' });
+
+  const record = otpStore.get(email);
+  const result = verifyOtpRecord(record, email, code);
+  if (!result.ok) {
+    if (result.reason === 'expired' || result.reason === 'too-many-attempts') otpStore.delete(email);
+    const messages = {
+      'no-code': 'No code found for this email. Please ask for a new code.',
+      expired: 'This code has expired. Please ask for a new code.',
+      'too-many-attempts': 'Too many wrong tries. Please ask for a new code.',
+      'wrong-code': 'Wrong code. Please check your email and try again.',
+    };
+    return sendJson(res, 401, { error: messages[result.reason] || messages['wrong-code'] });
+  }
+  otpStore.delete(email);
+  return sendJson(res, 200, { ok: true, email });
 }
 
 function validateMessages(input) {
@@ -326,12 +480,21 @@ const server = http.createServer(async (req, res) => {
         assistantName: ASSISTANT_NAME,
         model: AI_MODEL,
         providerConfigured: Boolean(AI_API_KEY) || !AI_BASE_URL.includes('api.openai.com'),
+        otpConfigured: Boolean(RESEND_API_KEY),
         models: MODELS,
       });
     }
 
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       return await handleChat(req, res);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/otp/send') {
+      return await handleOtpSend(req, res);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/otp/verify') {
+      return await handleOtpVerify(req, res);
     }
 
     if (req.method === 'GET' && url.pathname.startsWith('/icon-') && ICONS[url.pathname.slice(1)]) {
@@ -367,4 +530,9 @@ if (require.main === module) {
   });
 }
 
-module.exports = { server, validateMessages };
+module.exports = {
+  server,
+  validateMessages,
+  // Exported for unit tests only.
+  otpInternals: { normalizeEmail, createOtpRecord, verifyOtpRecord, OTP_TTL_MS, OTP_MAX_ATTEMPTS },
+};

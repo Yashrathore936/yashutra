@@ -476,3 +476,112 @@ document.querySelector('#keys-clear')?.addEventListener('click', () => {
   localStorage.removeItem('yashutra-key-anthropic');
   document.querySelector('#keys-status').textContent = 'Keys removed.';
 });
+
+// --- Login with email OTP (code sent by the server via Resend) ---
+const otpOpen = document.querySelector('#otp-open');
+const otpPanel = document.querySelector('#otp-panel');
+const otpEmailForm = document.querySelector('#otp-email-form');
+const otpCodeForm = document.querySelector('#otp-code-form');
+const otpError = document.querySelector('#otp-error');
+const otpBoxes = [...document.querySelectorAll('.otp-box')];
+let otpEmail = '';
+
+function showOtpError(msg) { otpError.textContent = msg; otpError.hidden = !msg; }
+function nameFromEmail(email) {
+  const local = email.split('@')[0].replace(/[._-]+/g, ' ').trim();
+  return local ? local.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Friend';
+}
+async function otpRequest(path, body) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+  return data;
+}
+async function sendOtpCode(email) {
+  await otpRequest('/api/otp/send', { email });
+  otpEmail = email;
+  document.querySelector('#otp-sent').textContent =
+    `We sent a 6-digit code to ${email}. It works for 10 minutes.`;
+  otpEmailForm.hidden = true;
+  otpCodeForm.hidden = false;
+  otpBoxes.forEach((box) => { box.value = ''; });
+  otpBoxes[0]?.focus();
+}
+
+otpOpen?.addEventListener('click', () => {
+  otpPanel.hidden = false;
+  otpOpen.hidden = true;
+  authForm.hidden = true;
+  document.querySelector('.auth-tabs').hidden = true;
+  document.querySelector('.auth-divider').hidden = true;
+  showOtpError('');
+  document.querySelector('#otp-email').focus();
+});
+document.querySelector('#otp-back')?.addEventListener('click', () => {
+  otpPanel.hidden = true;
+  otpOpen.hidden = false;
+  authForm.hidden = false;
+  document.querySelector('.auth-tabs').hidden = false;
+  document.querySelector('.auth-divider').hidden = false;
+  otpEmailForm.hidden = false;
+  otpCodeForm.hidden = true;
+  showOtpError('');
+});
+otpEmailForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = document.querySelector('#otp-email').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showOtpError('Please enter a valid email.');
+  const button = document.querySelector('#otp-send');
+  button.disabled = true;
+  showOtpError('');
+  try { await sendOtpCode(email); } catch (error) { showOtpError(error.message); }
+  button.disabled = false;
+});
+document.querySelector('#otp-resend')?.addEventListener('click', async (event) => {
+  event.target.disabled = true;
+  showOtpError('');
+  try { await sendOtpCode(otpEmail); } catch (error) { showOtpError(error.message); }
+  event.target.disabled = false;
+});
+otpBoxes.forEach((box, index) => {
+  box.addEventListener('input', () => {
+    box.value = box.value.replace(/\D/g, '').slice(-1);
+    if (box.value && index < otpBoxes.length - 1) otpBoxes[index + 1].focus();
+  });
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Backspace' && !box.value && index > 0) otpBoxes[index - 1].focus();
+  });
+  box.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const digits = (event.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    digits.split('').forEach((digit, i) => { if (otpBoxes[i]) otpBoxes[i].value = digit; });
+    otpBoxes[Math.min(digits.length, 5)]?.focus();
+  });
+});
+otpCodeForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const code = otpBoxes.map((box) => box.value).join('');
+  if (!/^\d{6}$/.test(code)) return showOtpError('Enter the full 6-digit code.');
+  const button = document.querySelector('#otp-verify');
+  button.disabled = true;
+  showOtpError('');
+  try {
+    await otpRequest('/api/otp/verify', { email: otpEmail, code });
+    const accounts = loadAccounts();
+    const name = accounts[otpEmail]?.name || nameFromEmail(otpEmail);
+    if (!accounts[otpEmail]) {
+      accounts[otpEmail] = { name, otp: true, createdAt: new Date().toISOString() };
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    }
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ email: otpEmail, name, method: 'otp' }));
+    refreshAuthUI();
+    closeAuth();
+  } catch (error) {
+    showOtpError(error.message);
+  }
+  button.disabled = false;
+});
