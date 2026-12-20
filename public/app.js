@@ -541,10 +541,11 @@ signupOtpForm?.addEventListener('submit', async (event) => {
 
 tabLogin?.addEventListener('click', () => setAuthMode('login'));
 tabSignup?.addEventListener('click', () => setAuthMode('signup'));
-authOpen?.addEventListener('click', () => { authScreen.hidden = false; });
+authOpen?.addEventListener('click', () => { showAuthLanding(); authScreen.hidden = false; });
 logoutBtn?.addEventListener('click', () => {
   try { localStorage.removeItem(SESSION_KEY); } catch {}
   refreshAuthUI();
+  showAuthLanding();
   authScreen.hidden = false;
 });
 
@@ -779,3 +780,114 @@ document.querySelector('#otp-phone-skip')?.addEventListener('click', () => {
   showOtpError('');
   finishOtpLogin('');
 });
+
+
+// --- Dark login landing: Google / Apple / phone / email Continue ---
+const authLanding = document.querySelector('#auth-landing');
+const authDetail = document.querySelector('#auth-detail');
+const landingError = document.querySelector('#landing-error');
+function showLandingError(msg) {
+  if (landingError) { landingError.textContent = msg; landingError.hidden = !msg; }
+}
+function showAuthLanding() {
+  if (authLanding) authLanding.hidden = false;
+  if (authDetail) authDetail.hidden = true;
+  showLandingError('');
+}
+function showAuthDetail() {
+  if (authLanding) authLanding.hidden = true;
+  if (authDetail) authDetail.hidden = false;
+}
+document.querySelector('#auth-back')?.addEventListener('click', showAuthLanding);
+document.querySelector('#landing-email-form')?.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const email = document.querySelector('#landing-email').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return showLandingError('Please enter a valid email address.');
+  }
+  showLandingError('');
+  document.querySelector('#auth-email').value = email;
+  const otpEmailInput = document.querySelector('#otp-email');
+  if (otpEmailInput) otpEmailInput.value = email;
+  const exists = Boolean(loadAccounts()[email]);
+  setAuthMode(exists ? 'login' : 'signup');
+  showAuthDetail();
+  document.querySelector(exists ? '#auth-password' : '#auth-name')?.focus();
+});
+document.querySelector('#apple-login')?.addEventListener('click', () => {
+  showLandingError('Apple login is coming soon — it needs a paid Apple Developer account. Please use Google or email for now.');
+});
+document.querySelector('#phone-login')?.addEventListener('click', () => {
+  showLandingError('Phone login is coming soon — SMS codes need a paid service. Please use Google or email OTP for now.');
+});
+
+let googleConfigPromise = null;
+function loadGoogleConfig() {
+  if (!googleConfigPromise) {
+    googleConfigPromise = fetch('/api/config').then((r) => r.json()).catch(() => ({}));
+  }
+  return googleConfigPromise;
+}
+async function finishGoogleLogin(credential) {
+  const data = await otpRequest('/api/auth/google', { credential });
+  const email = data.email;
+  const name = data.name || nameFromEmail(email);
+  const accounts = loadAccounts();
+  if (!accounts[email]) {
+    accounts[email] = { name, google: true, emailVerified: true, createdAt: new Date().toISOString() };
+    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts)); } catch {}
+  }
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      email, name: accounts[email].name || name, phone: accounts[email].phone || '', method: 'google',
+    }));
+  } catch {}
+  refreshAuthUI();
+  closeAuth();
+}
+function loadGoogleScript() {
+  return new Promise((resolve, reject) => {
+    if (window.google?.accounts?.id) return resolve();
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = resolve;
+    script.onerror = () => reject(new Error('Could not load Google sign-in. Please use email login.'));
+    document.head.appendChild(script);
+  });
+}
+document.querySelector('#google-login')?.addEventListener('click', async (event) => {
+  const button = event.currentTarget;
+  showLandingError('');
+  button.disabled = true;
+  try {
+    const config = await loadGoogleConfig();
+    if (!config.googleConfigured || !config.googleClientId) {
+      showLandingError('Google login setup pending — the site owner still needs to add a Google Client ID. Please use email login for now.');
+      return;
+    }
+    await loadGoogleScript();
+    window.google.accounts.id.initialize({
+      client_id: config.googleClientId,
+      callback: async (response) => {
+        try { await finishGoogleLogin(response.credential); }
+        catch (error) { showLandingError(error.message || 'Google sign-in failed. Please try email login.'); }
+      },
+    });
+    window.google.accounts.id.prompt((notification) => {
+      if (notification.isNotDisplayed?.() || notification.isSkippedMoment?.()) {
+        const slot = document.querySelector('#google-btn-slot');
+        if (slot) {
+          slot.hidden = false;
+          slot.innerHTML = '';
+          window.google.accounts.id.renderButton(slot, { theme: 'filled_black', size: 'large', shape: 'pill', text: 'continue_with', width: 320 });
+        }
+      }
+    });
+  } catch (error) {
+    showLandingError(error.message || 'Google sign-in failed. Please try email login.');
+  } finally {
+    button.disabled = false;
+  }
+});
+showAuthLanding();

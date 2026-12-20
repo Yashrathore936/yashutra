@@ -46,6 +46,10 @@ const BREVO_API_KEY = (process.env.BREVO_API_KEY || '').trim();
 const OTP_FROM = (process.env.OTP_FROM || 'Yashutra <onboarding@resend.dev>').trim();
 const OTP_FROM_EMAIL = (process.env.OTP_FROM_EMAIL || 'ajayrathorekg@gmail.com').trim();
 const OTP_CONFIGURED = Boolean(BREVO_API_KEY || RESEND_API_KEY);
+// Google login (optional): owner creates an OAuth Web client ID in Google
+// Cloud Console and sets GOOGLE_CLIENT_ID in the hosting panel. The ID is
+// public by design; ID tokens are verified server-side against Google.
+const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -104,7 +108,7 @@ function setSecurityHeaders(res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://accounts.google.com; frame-src https://accounts.google.com; base-uri 'none'; form-action 'self'",
   );
 }
 
@@ -483,6 +487,38 @@ async function handleChat(req, res) {
   }
 }
 
+async function handleGoogleAuth(req, res) {
+  if (!GOOGLE_CLIENT_ID) {
+    return sendJson(res, 503, { error: 'Google login setup pending. Please use email login for now.', googleConfigured: false });
+  }
+  let credential = '';
+  try {
+    credential = String((await readJsonBody(req)).credential || '');
+  } catch (error) {
+    return sendJson(res, error.status || 400, { error: error.message });
+  }
+  if (!credential || credential.length > 4096) {
+    return sendJson(res, 400, { error: 'Missing Google credential.' });
+  }
+  try {
+    const verifyBase = (process.env.GOOGLE_TOKENINFO_URL || 'https://oauth2.googleapis.com/tokeninfo').replace(/\/+$/, '');
+    const upstream = await fetch(`${verifyBase}?id_token=${encodeURIComponent(credential)}`);
+    const data = await upstream.json().catch(() => ({}));
+    const email = normalizeEmail(data.email);
+    if (!upstream.ok || data.aud !== GOOGLE_CLIENT_ID || !email || String(data.email_verified) !== 'true') {
+      return sendJson(res, 401, { error: 'Google sign-in could not be verified. Please try again.' });
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      email,
+      name: String(data.name || '').slice(0, 80),
+      picture: String(data.picture || '').slice(0, 500),
+    });
+  } catch {
+    return sendJson(res, 502, { error: 'Could not reach Google to verify sign-in. Please try again.' });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   setSecurityHeaders(res);
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -498,6 +534,8 @@ const server = http.createServer(async (req, res) => {
         model: AI_MODEL,
         providerConfigured: Boolean(AI_API_KEY) || !AI_BASE_URL.includes('api.openai.com'),
         otpConfigured: OTP_CONFIGURED,
+        googleConfigured: Boolean(GOOGLE_CLIENT_ID),
+        googleClientId: GOOGLE_CLIENT_ID || null,
         models: MODELS,
       });
     }
@@ -508,6 +546,10 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === 'POST' && url.pathname === '/api/otp/send') {
       return await handleOtpSend(req, res);
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/auth/google') {
+      return await handleGoogleAuth(req, res);
     }
 
     if (req.method === 'POST' && url.pathname === '/api/otp/verify') {

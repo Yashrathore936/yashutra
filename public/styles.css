@@ -294,3 +294,38 @@ textarea {
 #signup-otp-verify{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;cursor:pointer}
 #signup-otp-verify:disabled,#auth-submit:disabled{opacity:.55;cursor:wait}
 #signup-otp-error{text-align:center}
+
+/* Dark login page (screenshot style) */
+.auth-screen{background:#212121;color:#fff}
+.auth-card{width:min(440px,100%);background:#2f2f2f;border-color:#424242;color:#fff;box-shadow:0 24px 70px rgb(0 0 0/.45);max-height:94vh;overflow:auto}
+.auth-card h2{font-size:30px;font-weight:650}
+.auth-sub{color:#d6d6d6;line-height:1.45}
+.social-stack{display:flex;flex-direction:column;gap:12px}
+.social-btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;padding:15px 18px;border:1px solid #5a5a5a;border-radius:999px;background:#2a2a2a;color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.social-btn:hover{background:#383838}
+.social-btn svg{width:21px;height:21px;flex:none}
+#google-btn-slot{display:flex;justify-content:center}
+#google-btn-slot[hidden],#auth-landing[hidden],#auth-detail[hidden]{display:none}
+.landing-divider{color:#cfcfcf;margin:22px 0}
+.landing-divider::before,.landing-divider::after{background:#555}
+#landing-email-form{display:flex;flex-direction:column;gap:14px}
+#landing-email{width:100%;box-sizing:border-box;border:1px solid #555;border-radius:999px;padding:16px 20px;background:#0d0d0d;color:#fff;font:inherit;outline:0}
+#landing-email::placeholder{color:#bdbdbd}
+#landing-email:focus{border-color:#fff}
+#landing-continue{border:0;border-radius:999px;background:#fff;color:#111;font:inherit;font-weight:700;padding:16px;cursor:pointer}
+#landing-continue:hover{background:#ececec}
+#landing-error{text-align:center;color:#ff9a9a}
+.auth-back{float:left;border:0;background:transparent;color:#ddd;font:inherit;font-weight:700;cursor:pointer;padding:6px 2px}
+.auth-tabs{background:#242424;border-color:#4a4a4a}
+.auth-tabs button{color:#bbb;cursor:pointer}
+.auth-tabs button.active{background:#fff;color:#111}
+#auth-form input,#otp-email-form input,#otp-phone-form input,.phone-row select{border-color:#555;background:#242424;color:#fff}
+.phone-row select option{color:#111}
+#auth-submit,#otp-send,#otp-verify,#otp-phone-save,#signup-otp-verify{background:#fff;color:#111;border-radius:999px;cursor:pointer}
+.auth-alt{border-color:#555;color:#fff;border-radius:999px}
+.auth-alt:hover{border-color:#fff}
+.auth-divider{color:#bbb}
+.auth-divider::before,.auth-divider::after{background:#555}
+.otp-box{border-color:#555;background:#242424;color:#fff}
+.otp-sent,.auth-note{color:#bbb}
+.auth-error{color:#ff9a9a}
