@@ -10,25 +10,164 @@ const nameEl = document.querySelector('#assistant-name');
 const themeEl = document.querySelector('#theme');
 
 const STORAGE_KEY = 'yashutra-history-v1';
+const CHATS_KEY = 'yashutra-chats-v1';
+const PROJECTS_KEY = 'yashutra-projects-v1';
+const ACTIVE_CHAT_KEY = 'yashutra-active-chat-v1';
+const ACTIVE_PROJECT_KEY = 'yashutra-active-project-v1';
 let assistantName = 'Yashutra';
-let history = loadHistory();
 let sending = false;
+let onChatsChanged = null;
 
-function loadHistory() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(parsed)
-      ? parsed.filter(
-          (m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string',
-        )
-      : [];
-  } catch {
-    return [];
-  }
+function uid() {
+  return globalThis.crypto?.randomUUID?.() || `id-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
+function cleanMessages(value) {
+  return Array.isArray(value)
+    ? value.filter((m) => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+    : [];
+}
+function chatTitle(messages) {
+  const first = messages.find((m) => m.role === 'user')?.content || messages[0]?.content || 'New chat';
+  const title = first.replace(/\s+/g, ' ').trim();
+  return title.length > 48 ? `${title.slice(0, 48)}…` : title || 'New chat';
+}
+function loadProjects() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(PROJECTS_KEY) || '[]');
+    return Array.isArray(parsed)
+      ? parsed.filter((p) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.name.trim())
+      : [];
+  } catch { return []; }
+}
+function loadChats() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(CHATS_KEY) || '[]');
+    if (Array.isArray(parsed) && parsed.length) {
+      return parsed
+        .filter((c) => c && typeof c.id === 'string' && cleanMessages(c.messages).length)
+        .map((c) => ({ ...c, messages: cleanMessages(c.messages), title: c.title || chatTitle(cleanMessages(c.messages)) }));
+    }
+  } catch {}
+  // Migrate the old single-history save into the first recent chat.
+  try {
+    const legacy = cleanMessages(JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'));
+    if (legacy.length) {
+      const now = Date.now();
+      return [{ id: uid(), title: chatTitle(legacy), projectId: null, messages: legacy, createdAt: now, updatedAt: now }];
+    }
+  } catch {}
+  return [];
+}
+let projects = loadProjects();
+let chats = loadChats();
+let activeProjectId = (() => {
+  try {
+    const id = localStorage.getItem(ACTIVE_PROJECT_KEY);
+    return id && projects.some((p) => p.id === id) ? id : null;
+  } catch { return null; }
+})();
+let activeChatId = null;
+let history = [];
+(() => {
+  let raw = null;
+  try { raw = localStorage.getItem(ACTIVE_CHAT_KEY); } catch {}
+  const sorted = [...chats].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const active = raw === '' ? null : chats.find((c) => c.id === raw) || (raw === null ? sorted[0] : null);
+  if (active) {
+    activeChatId = active.id;
+    activeProjectId = active.projectId && projects.some((p) => p.id === active.projectId) ? active.projectId : null;
+    history = cleanMessages(active.messages);
+  }
+})();
 
+function persistProjects() {
+  try { localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects)); } catch {}
+}
+function persistChats() {
+  try {
+    localStorage.setItem(CHATS_KEY, JSON.stringify(chats));
+    localStorage.setItem(ACTIVE_CHAT_KEY, activeChatId || '');
+    localStorage.setItem(ACTIVE_PROJECT_KEY, activeProjectId || '');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-30)));
+  } catch {}
+}
+// Chat history saves automatically into Recent chats (and its project).
 function saveHistory() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(history.slice(-30)));
+  if (history.length) {
+    const now = Date.now();
+    const existing = chats.find((c) => c.id === activeChatId);
+    if (existing) {
+      existing.messages = history.slice(-100);
+      existing.title = chatTitle(existing.messages);
+      existing.updatedAt = now;
+    } else {
+      activeChatId = uid();
+      chats.push({
+        id: activeChatId,
+        title: chatTitle(history),
+        projectId: activeProjectId,
+        messages: history.slice(-100),
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    if (chats.length > 100) {
+      chats = [...chats].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 100);
+    }
+  }
+  persistChats();
+  onChatsChanged?.();
+}
+function newConversation(projectId = activeProjectId) {
+  activeChatId = null;
+  activeProjectId = projectId && projects.some((p) => p.id === projectId) ? projectId : null;
+  history = [];
+  persistChats();
+  onChatsChanged?.();
+}
+function openConversation(id) {
+  const chat = chats.find((c) => c.id === id);
+  if (!chat) return false;
+  activeChatId = chat.id;
+  activeProjectId = chat.projectId && projects.some((p) => p.id === chat.projectId) ? chat.projectId : null;
+  history = cleanMessages(chat.messages);
+  persistChats();
+  onChatsChanged?.();
+  return true;
+}
+function deleteConversation(id) {
+  const wasActive = id === activeChatId;
+  chats = chats.filter((c) => c.id !== id);
+  if (wasActive) { activeChatId = null; history = []; }
+  persistChats();
+  onChatsChanged?.();
+  return wasActive;
+}
+function createProject(name) {
+  const clean = String(name || '').trim().slice(0, 60);
+  if (!clean) return null;
+  const project = { id: uid(), name: clean, createdAt: Date.now(), updatedAt: Date.now() };
+  projects.push(project);
+  persistProjects();
+  return project;
+}
+function deleteProject(id) {
+  projects = projects.filter((p) => p.id !== id);
+  for (const chat of chats) if (chat.projectId === id) chat.projectId = null;
+  if (activeProjectId === id) activeProjectId = null;
+  persistProjects();
+  persistChats();
+  onChatsChanged?.();
+}
+function clearAllConversations() {
+  chats = [];
+  projects = [];
+  activeChatId = null;
+  activeProjectId = null;
+  history = [];
+  persistProjects();
+  persistChats();
+  onChatsChanged?.();
 }
 
 function escapeHtml(text) {
@@ -51,7 +190,7 @@ function renderMarkdown(text) {
 }
 
 function addMessage(role, content, { error = false } = {}) {
-  welcomeEl?.remove();
+  document.querySelector('#welcome')?.remove();
   const wrapper = document.createElement('article');
   wrapper.className = `message ${role}${error ? ' error' : ''}`;
 
@@ -69,10 +208,19 @@ function addMessage(role, content, { error = false } = {}) {
   return bubble;
 }
 
-function renderHistory() {
-  if (!history.length) return;
+function showWelcome() {
+  messagesEl.replaceChildren();
+  const w = document.createElement('div');
+  w.className = 'welcome'; w.id = 'welcome';
+  w.innerHTML = '<h2>What can I help with?</h2><p>Ask a question, brainstorm an idea, draft something, or get help with code.</p>';
+  messagesEl.append(w);
+}
+function renderConversation() {
+  if (!history.length) { showWelcome(); return; }
+  messagesEl.replaceChildren();
   for (const message of history) addMessage(message.role, message.content);
 }
+function renderHistory() { renderConversation(); }
 
 async function loadConfig() {
   try {
@@ -256,10 +404,9 @@ document.querySelectorAll('[data-prompt]').forEach((button) => {
 });
 
 clearEl.addEventListener('click', () => {
-  history = [];
-  saveHistory();
-  messagesEl.replaceChildren();
-  location.reload();
+  newConversation(activeProjectId);
+  renderConversation();
+  inputEl.focus();
 });
 
 loadConfig().then(renderHistory);
@@ -1544,15 +1691,108 @@ document.querySelector('#voice-mic')?.addEventListener('click', (e) => {
   overlay?.addEventListener('click', closeSidebar);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMobileSidebar(); closeModal(); } });
 
-  function startNewChat() {
-    history = []; saveHistory();
-    messagesEl.replaceChildren();
-    const w = document.createElement('div'); w.className = 'welcome'; w.id = 'welcome';
-    w.innerHTML = '<h2>What can I help with?</h2><p>Ask a question, brainstorm an idea, draft something, or get help with code.</p>';
-    messagesEl.append(w);
+  function startNewChat(projectId = activeProjectId) {
+    newConversation(projectId);
+    renderConversation();
     closeMobileSidebar(); inputEl.focus();
   }
-  $('#sb-new')?.addEventListener('click', startNewChat);
+  $('#sb-new')?.addEventListener('click', () => startNewChat(activeProjectId));
+
+  // Projects + Recent chats (saved automatically in localStorage)
+  function renderProjectsAndRecent() {
+    const projectList = $('#project-list'), recentList = $('#recent-list');
+    if (!projectList || !recentList) return;
+    projectList.replaceChildren();
+    if (!projects.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sidebar-empty'; empty.textContent = 'No projects yet';
+      projectList.append(empty);
+    }
+    for (const project of projects) {
+      const count = chats.filter((c) => c.projectId === project.id).length;
+      const row = document.createElement('div');
+      row.className = `sidebar-row${project.id === activeProjectId ? ' active' : ''}`;
+      const main = document.createElement('button');
+      main.type = 'button'; main.className = 'sidebar-row-main';
+      main.title = `Open project ${project.name}`;
+      const label = document.createElement('span');
+      label.className = 'sidebar-row-title'; label.textContent = `📁 ${project.name}`;
+      const meta = document.createElement('span');
+      meta.className = 'sidebar-row-meta'; meta.textContent = `${count} chat${count === 1 ? '' : 's'}`;
+      main.append(label, meta);
+      main.addEventListener('click', () => {
+        activeProjectId = activeProjectId === project.id ? null : project.id;
+        persistChats(); renderProjectsAndRecent();
+      });
+      const add = document.createElement('button');
+      add.type = 'button'; add.className = 'sidebar-row-btn'; add.textContent = '+';
+      add.title = `New chat in ${project.name}`; add.setAttribute('aria-label', add.title);
+      add.addEventListener('click', () => startNewChat(project.id));
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'sidebar-row-btn'; del.textContent = '×';
+      del.title = `Delete project ${project.name}`; del.setAttribute('aria-label', del.title);
+      del.addEventListener('click', () => {
+        if (!confirm(`Delete project “${project.name}”? Its chats will stay in Recent chats.`)) return;
+        deleteProject(project.id);
+      });
+      row.append(main, add, del);
+      projectList.append(row);
+    }
+
+    const activeProject = projects.find((p) => p.id === activeProjectId);
+    const recentTitle = $('#recent-title'), recentAll = $('#recent-all');
+    if (recentTitle) recentTitle.textContent = activeProject ? `${activeProject.name} chats` : 'Recent chats';
+    if (recentAll) recentAll.hidden = !activeProject;
+    const visible = chats
+      .filter((c) => !activeProjectId || c.projectId === activeProjectId)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 30);
+    recentList.replaceChildren();
+    if (!visible.length) {
+      const empty = document.createElement('div');
+      empty.className = 'sidebar-empty';
+      empty.textContent = activeProject ? 'No chats in this project yet' : 'No recent chats yet';
+      recentList.append(empty);
+    }
+    for (const chat of visible) {
+      const row = document.createElement('div');
+      row.className = `sidebar-row${chat.id === activeChatId ? ' active' : ''}`;
+      const main = document.createElement('button');
+      main.type = 'button'; main.className = 'sidebar-row-main'; main.title = chat.title;
+      const label = document.createElement('span');
+      label.className = 'sidebar-row-title'; label.textContent = chat.title;
+      const meta = document.createElement('span');
+      meta.className = 'sidebar-row-meta';
+      meta.textContent = chat.updatedAt ? new Date(chat.updatedAt).toLocaleDateString() : '';
+      main.append(label, meta);
+      main.addEventListener('click', () => {
+        if (openConversation(chat.id)) {
+          renderConversation();
+          closeMobileSidebar(); inputEl.focus();
+        }
+      });
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'sidebar-row-btn'; del.textContent = '×';
+      del.title = `Delete chat ${chat.title}`; del.setAttribute('aria-label', del.title);
+      del.addEventListener('click', () => {
+        if (!confirm(`Delete chat “${chat.title}”?`)) return;
+        if (deleteConversation(chat.id)) renderConversation();
+      });
+      row.append(main, del);
+      recentList.append(row);
+    }
+  }
+  onChatsChanged = renderProjectsAndRecent;
+  renderProjectsAndRecent();
+  $('#project-new')?.addEventListener('click', () => {
+    const name = prompt('Project name');
+    if (!name?.trim()) return;
+    const project = createProject(name);
+    if (project) startNewChat(project.id);
+  });
+  $('#recent-all')?.addEventListener('click', () => {
+    activeProjectId = null; persistChats(); renderProjectsAndRecent();
+  });
   $('#sb-images')?.addEventListener('click', () => { openStudio('image-panel'); closeMobileSidebar(); $('#image-panel')?.scrollIntoView({behavior:'smooth'}); $('#image-prompt')?.focus(); });
   $('#sb-login')?.addEventListener('click', () => {
     if (currentSession()?.name) { closeMobileSidebar(); inputEl.focus(); return; }
@@ -1654,12 +1894,12 @@ document.querySelector('#voice-mic')?.addEventListener('click', (e) => {
     const vv=$('#video-voice'); if(vv && [...vv.options].some(o=>o.value===e.target.value)) vv.value=e.target.value;
     const st=$('#settings-status'); if(st)st.textContent='Voice saved ✅';
   });
-  $('#settings-clear-chat')?.addEventListener('click',()=>{ startNewChat(); const st=$('#settings-status'); if(st)st.textContent='Chat history cleared ✅'; });
+  $('#settings-clear-chat')?.addEventListener('click',()=>{ if(activeChatId) deleteConversation(activeChatId); else { history=[]; persistChats(); } renderConversation(); const st=$('#settings-status'); if(st)st.textContent='Current chat cleared ✅'; });
   $('#settings-clear-data')?.addEventListener('click',()=>{
-    if(!confirm('Clear chats, picture gallery and saved paid-model keys from this browser?'))return;
-    history=[]; saveHistory();
+    if(!confirm('Clear chats, projects, picture gallery and saved paid-model keys from this browser?'))return;
+    clearAllConversations();
     for(const k of ['yashutra-images-v1','yashutra-key-openai','yashutra-key-anthropic']) try{localStorage.removeItem(k);}catch{}
-    renderGallery(); startNewChat();
+    renderGallery(); renderConversation();
     const st=$('#settings-status'); if(st)st.textContent='Browser data cleared ✅';
   });
   refreshAuthUI();

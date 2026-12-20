@@ -43,6 +43,14 @@
         <button id="sb-research" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 11 13-6-4 14-3-5-6-3Z"/><path d="M10 14 17 5"/></svg>Deep research<span id="sb-research-state" class="sb-state">Off</span></button>
         <button id="sb-settings" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></svg>Settings</button>
       </nav>
+      <section class="sidebar-section" aria-label="Projects">
+        <div class="sidebar-section-head"><h2>Projects</h2><button id="project-new" type="button" title="Create project">+ New</button></div>
+        <div id="project-list" class="sidebar-list"></div>
+      </section>
+      <section class="sidebar-section" aria-label="Recent chats">
+        <div class="sidebar-section-head"><h2 id="recent-title">Recent chats</h2><button id="recent-all" type="button" hidden>All</button></div>
+        <div id="recent-list" class="sidebar-list"></div>
+      </section>
       <div class="sidebar-bottom">
         <h2>Get responses<br/>tailored to you</h2>
         <p>Log in to get answers based on saved chats, plus create images and upload files.</p>
