@@ -32,15 +32,20 @@ const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS || 10 * 60 
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const UPSTREAM_TIMEOUT_MS = Number(process.env.UPSTREAM_TIMEOUT_MS || 60000);
 
-// Email OTP login via Resend. The owner sets RESEND_API_KEY in the hosting
-// panel; without it the OTP endpoints return a clear 503 and password login
-// keeps working. Codes are stored only as salted hashes, never logged.
+// Email OTP login via Brevo (preferred, sends to everyone with a verified
+// sender) with Resend as fallback. The owner sets BREVO_API_KEY and/or
+// RESEND_API_KEY in the hosting panel; without either the OTP endpoints
+// return a clear 503 and password login keeps working. Codes are stored
+// only as salted hashes, never logged.
 // NOTE: storage is in-memory, so on serverless (Vercel) a code lives only in
 // the warm function instance that created it — if verify lands on a cold
 // instance the user may need to request a fresh code. A shared store
 // (e.g. Upstash Redis) would remove that limit.
 const RESEND_API_KEY = (process.env.RESEND_API_KEY || '').trim();
+const BREVO_API_KEY = (process.env.BREVO_API_KEY || '').trim();
 const OTP_FROM = (process.env.OTP_FROM || 'Yashutra <onboarding@resend.dev>').trim();
+const OTP_FROM_EMAIL = (process.env.OTP_FROM_EMAIL || 'ajayrathorekg@gmail.com').trim();
+const OTP_CONFIGURED = Boolean(BREVO_API_KEY || RESEND_API_KEY);
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -212,7 +217,7 @@ async function handleOtpSend(req, res) {
     return sendJson(res, error.status || 400, { error: error.message });
   }
   if (!email) return sendJson(res, 400, { error: 'Please enter a valid email.' });
-  if (!RESEND_API_KEY) {
+  if (!OTP_CONFIGURED) {
     return sendJson(res, 503, {
       error: 'OTP email not configured yet. Please use password login for now.',
       otpConfigured: false,
@@ -236,20 +241,32 @@ async function handleOtpSend(req, res) {
     for (const [key, record] of otpStore) if (now > record.expiresAt) otpStore.delete(key);
   }
 
+  const subject = `${code} is your Yashutra login code`;
+  const text = `Your Yashutra login code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`;
+  const html = `<p>Your Yashutra login code is:</p><p style="font-size:32px;font-weight:800;letter-spacing:6px">${code}</p><p>It works for 10 minutes. If you did not ask for this code, ignore this email.</p>`;
   let upstream;
   try {
-    const resendBase = (process.env.RESEND_BASE_URL || 'https://api.resend.com').replace(/\/+$/, '');
-    upstream = await fetch(`${resendBase}/emails`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${RESEND_API_KEY}` },
-      body: JSON.stringify({
-        from: OTP_FROM,
-        to: [email],
-        subject: `${code} is your Yashutra login code`,
-        text: `Your Yashutra login code is ${code}. It works for 10 minutes. If you did not ask for this code, ignore this email.`,
-        html: `<p>Your Yashutra login code is:</p><p style="font-size:32px;font-weight:800;letter-spacing:6px">${code}</p><p>It works for 10 minutes. If you did not ask for this code, ignore this email.</p>`,
-      }),
-    });
+    if (BREVO_API_KEY) {
+      const brevoBase = (process.env.BREVO_BASE_URL || 'https://api.brevo.com').replace(/\/+$/, '');
+      upstream = await fetch(`${brevoBase}/v3/smtp/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', accept: 'application/json', 'api-key': BREVO_API_KEY },
+        body: JSON.stringify({
+          sender: { name: 'Yashutra', email: OTP_FROM_EMAIL },
+          to: [{ email }],
+          subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+      });
+    } else {
+      const resendBase = (process.env.RESEND_BASE_URL || 'https://api.resend.com').replace(/\/+$/, '');
+      upstream = await fetch(`${resendBase}/emails`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${RESEND_API_KEY}` },
+        body: JSON.stringify({ from: OTP_FROM, to: [email], subject, text, html }),
+      });
+    }
   } catch (error) {
     otpStore.delete(email);
     console.error('OTP email fetch failed:', error && error.name);
@@ -257,7 +274,7 @@ async function handleOtpSend(req, res) {
   }
   if (!upstream.ok) {
     otpStore.delete(email);
-    // Status only — never log the code or the recipient.
+    // Status only — never log the code, key, or recipient.
     console.error(`OTP email provider error (${upstream.status})`);
     return sendJson(res, 502, { error: 'Could not send the code email. Please try again.' });
   }
@@ -480,7 +497,7 @@ const server = http.createServer(async (req, res) => {
         assistantName: ASSISTANT_NAME,
         model: AI_MODEL,
         providerConfigured: Boolean(AI_API_KEY) || !AI_BASE_URL.includes('api.openai.com'),
-        otpConfigured: Boolean(RESEND_API_KEY),
+        otpConfigured: OTP_CONFIGURED,
         models: MODELS,
       });
     }

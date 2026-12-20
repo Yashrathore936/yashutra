@@ -54,13 +54,14 @@ function listen(server) {
   return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 }
 
-test('without RESEND_API_KEY, OTP send is a clear 503 and verify rejects', async (t) => {
+test('without any OTP provider key, OTP send is a clear 503 and verify rejects', async (t) => {
   const probe = http.createServer();
   const port = await listen(probe);
   await new Promise((resolve) => probe.close(resolve));
 
   const env = { ...process.env, HOST: '127.0.0.1', PORT: String(port), AI_API_KEY: 'test-key-not-real' };
   delete env.RESEND_API_KEY;
+  delete env.BREVO_API_KEY;
   const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
     env,
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -102,4 +103,60 @@ test('without RESEND_API_KEY, OTP send is a clear 503 and verify rejects', async
   const home = await (await fetch(`http://127.0.0.1:${port}/`)).text();
   assert.match(home, /Login with email OTP/);
   assert.match(home, /otp-box/);
+});
+
+test('with BREVO_API_KEY, OTP sends via Brevo and verifies', async (t) => {
+  let captured = null;
+  const mock = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      captured = { url: req.url, apiKey: req.headers['api-key'], body: JSON.parse(body) };
+      res.writeHead(201, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ messageId: 'mock' }));
+    });
+  });
+  const mockPort = await listen(mock);
+  t.after(() => mock.close());
+
+  const probe = http.createServer();
+  const port = await listen(probe);
+  await new Promise((resolve) => probe.close(resolve));
+
+  const env = {
+    ...process.env, HOST: '127.0.0.1', PORT: String(port),
+    AI_API_KEY: 'test-key-not-real', BREVO_API_KEY: 'brevo-test-key',
+    BREVO_BASE_URL: `http://127.0.0.1:${mockPort}`,
+  };
+  delete env.RESEND_API_KEY;
+  delete env.OTP_FROM_EMAIL;
+  const app = spawn(process.execPath, [path.join(__dirname, '..', 'server.js')], {
+    env, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  t.after(() => app.kill());
+
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try { if ((await fetch(`http://127.0.0.1:${port}/healthz`)).ok) break; } catch { /* starting */ }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  const config = await (await fetch(`http://127.0.0.1:${port}/api/config`)).json();
+  assert.equal(config.otpConfigured, true);
+
+  const send = await fetch(`http://127.0.0.1:${port}/api/otp/send`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'newuser@example.com' }),
+  });
+  assert.equal(send.status, 200);
+  assert.equal(captured.url, '/v3/smtp/email');
+  assert.equal(captured.apiKey, 'brevo-test-key');
+  assert.deepEqual(captured.body.sender, { name: 'Yashutra', email: 'ajayrathorekg@gmail.com' });
+  assert.deepEqual(captured.body.to, [{ email: 'newuser@example.com' }]);
+  const code = captured.body.subject.match(/\d{6}/)[0];
+
+  const verify = await fetch(`http://127.0.0.1:${port}/api/otp/verify`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'newuser@example.com', code }),
+  });
+  assert.equal(verify.status, 200);
 });
