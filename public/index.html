@@ -187,6 +187,23 @@
           <p id="auth-error" class="auth-error" role="alert" hidden></p>
           <button id="auth-submit" type="submit">Log in</button>
         </form>
+        <div id="signup-otp-panel" hidden>
+          <form id="signup-otp-form" novalidate>
+            <p class="otp-sent" id="signup-otp-sent"></p>
+            <div class="otp-boxes" role="group" aria-label="6-digit signup code">
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="1" aria-label="Signup digit 1" />
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Signup digit 2" />
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Signup digit 3" />
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Signup digit 4" />
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Signup digit 5" />
+              <input class="otp-box signup-otp-box" type="text" inputmode="numeric" maxlength="1" aria-label="Signup digit 6" />
+            </div>
+            <p id="signup-otp-error" class="auth-error" role="alert" hidden></p>
+            <button id="signup-otp-verify" type="submit">Verify &amp; create account</button>
+            <button id="signup-otp-resend" class="auth-alt" type="button">Resend code</button>
+            <button id="signup-otp-back" class="auth-alt" type="button">← Back / edit details</button>
+          </form>
+        </div>
         <div class="auth-divider"><span>or</span></div>
         <button id="otp-open" class="auth-alt" type="button">✉️ Login with email OTP</button>
         <div id="otp-panel" hidden>

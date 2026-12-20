@@ -421,7 +421,7 @@ function setAuthMode(mode) {
   tabSignup.classList.toggle('active', mode === 'signup');
   nameField.hidden = mode !== 'signup';
   if (phoneField) phoneField.hidden = mode !== 'signup';
-  authSubmit.textContent = mode === 'signup' ? 'Create account' : 'Log in';
+  authSubmit.textContent = mode === 'signup' ? 'Send OTP to my email' : 'Log in';
   document.querySelector('#auth-password').autocomplete =
     mode === 'signup' ? 'new-password' : 'current-password';
   authError.hidden = true;
@@ -441,6 +441,103 @@ function refreshAuthUI() {
   }
 }
 function closeAuth() { authScreen.hidden = true; inputEl.focus(); }
+
+// Signup OTP: pending details stay in memory only until verified.
+let pendingSignup = null;
+const signupOtpPanel = document.querySelector('#signup-otp-panel');
+const signupOtpForm = document.querySelector('#signup-otp-form');
+const signupOtpError = document.querySelector('#signup-otp-error');
+const signupOtpBoxes = [...document.querySelectorAll('.signup-otp-box')];
+function showSignupOtpError(msg) {
+  if (signupOtpError) { signupOtpError.textContent = msg; signupOtpError.hidden = !msg; }
+}
+function showSignupOtp(email) {
+  document.querySelector('#signup-otp-sent').textContent =
+    `We sent a 6-digit code to ${email}. Enter it to create your account. It works for 10 minutes.`;
+  authForm.hidden = true;
+  document.querySelector('.auth-tabs').hidden = true;
+  document.querySelector('.auth-divider').hidden = true;
+  document.querySelector('#otp-open').hidden = true;
+  signupOtpPanel.hidden = false;
+  showSignupOtpError('');
+  signupOtpBoxes.forEach((box) => { box.value = ''; });
+  signupOtpBoxes[0]?.focus();
+}
+function hideSignupOtp() {
+  signupOtpPanel.hidden = true;
+  authForm.hidden = false;
+  document.querySelector('.auth-tabs').hidden = false;
+  document.querySelector('.auth-divider').hidden = false;
+  document.querySelector('#otp-open').hidden = false;
+  showSignupOtpError('');
+}
+signupOtpBoxes.forEach((box, index) => {
+  box.addEventListener('input', () => {
+    box.value = box.value.replace(/\D/g, '').slice(-1);
+    if (box.value && index < signupOtpBoxes.length - 1) signupOtpBoxes[index + 1].focus();
+  });
+  box.addEventListener('keydown', (event) => {
+    if (event.key === 'Backspace' && !box.value && index > 0) signupOtpBoxes[index - 1].focus();
+  });
+  box.addEventListener('paste', (event) => {
+    event.preventDefault();
+    const digits = (event.clipboardData.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+    digits.split('').forEach((digit, i) => { if (signupOtpBoxes[i]) signupOtpBoxes[i].value = digit; });
+    signupOtpBoxes[Math.min(digits.length, 5)]?.focus();
+  });
+});
+document.querySelector('#signup-otp-back')?.addEventListener('click', () => {
+  pendingSignup = null;
+  hideSignupOtp();
+  setAuthMode('signup');
+  document.querySelector('#auth-email')?.focus();
+});
+document.querySelector('#signup-otp-resend')?.addEventListener('click', async (event) => {
+  if (!pendingSignup) return showSignupOtpError('Please fill your details again.');
+  event.target.disabled = true;
+  showSignupOtpError('');
+  try {
+    await otpRequest('/api/otp/send', { email: pendingSignup.email });
+    document.querySelector('#signup-otp-sent').textContent =
+      `New code sent to ${pendingSignup.email}. It works for 10 minutes.`;
+    signupOtpBoxes.forEach((box) => { box.value = ''; });
+    signupOtpBoxes[0]?.focus();
+  } catch (error) {
+    showSignupOtpError(error.message);
+  }
+  event.target.disabled = false;
+});
+signupOtpForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!pendingSignup) {
+    hideSignupOtp();
+    return showAuthError('Please fill your details again.');
+  }
+  const code = signupOtpBoxes.map((box) => box.value).join('');
+  if (!/^\d{6}$/.test(code)) return showSignupOtpError('Enter the full 6-digit code.');
+  const button = document.querySelector('#signup-otp-verify');
+  button.disabled = true;
+  showSignupOtpError('');
+  try {
+    await otpRequest('/api/otp/verify', { email: pendingSignup.email, code });
+    const { name, email, phone, password } = pendingSignup;
+    const accounts = loadAccounts();
+    if (accounts[email]) throw new Error('This email already has an account. Please log in.');
+    const salt = [...crypto.getRandomValues(new Uint8Array(16))]
+      .map((b) => b.toString(16).padStart(2, '0')).join('');
+    accounts[email] = { name, phone, salt, hash: await hashPassword(salt, password), emailVerified: true, createdAt: new Date().toISOString() };
+    localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name, phone }));
+    pendingSignup = null;
+    document.querySelector('#auth-password').value = '';
+    hideSignupOtp();
+    refreshAuthUI();
+    closeAuth();
+  } catch (error) {
+    showSignupOtpError(error.message || 'Could not verify. Please try again.');
+  }
+  button.disabled = false;
+});
 
 tabLogin?.addEventListener('click', () => setAuthMode('login'));
 tabSignup?.addEventListener('click', () => setAuthMode('signup'));
@@ -466,11 +563,21 @@ authForm?.addEventListener('submit', async (event) => {
       const phone = normalizePhone(phoneCc, document.querySelector('#auth-phone')?.value);
       if (!phone) return showAuthError(phoneError(phoneCc));
       if (accounts[email]) return showAuthError('This email already has an account. Please log in.');
-      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
-        .map((b) => b.toString(16).padStart(2, '0')).join('');
-      accounts[email] = { name, phone, salt, hash: await hashPassword(salt, password), createdAt: new Date().toISOString() };
-      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name, phone }));
+      // Email OTP first: no account is created until the code is verified.
+      authSubmit.disabled = true;
+      authSubmit.textContent = 'Sending code…';
+      try {
+        await otpRequest('/api/otp/send', { email });
+      } catch (error) {
+        authSubmit.disabled = false;
+        authSubmit.textContent = 'Send OTP to my email';
+        return showAuthError(error.message || 'Could not send the code. Please try again.');
+      }
+      pendingSignup = { name, email, phone, password };
+      authSubmit.disabled = false;
+      authSubmit.textContent = 'Send OTP to my email';
+      showSignupOtp(email);
+      return;
     } else {
       const account = accounts[email];
       if (!account) return showAuthError('No account for this email in this browser. Please sign up first.');

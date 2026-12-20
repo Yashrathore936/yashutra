@@ -286,3 +286,11 @@ textarea {
 #otp-phone-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
 #otp-phone-form input:focus{border-color:var(--accent)}
 #otp-phone-save{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;cursor:pointer}
+
+/* Signup email OTP verification */
+#signup-otp-panel{text-align:left;margin-top:6px}
+#signup-otp-panel[hidden]{display:none}
+#signup-otp-form{display:flex;flex-direction:column;gap:14px}
+#signup-otp-verify{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;cursor:pointer}
+#signup-otp-verify:disabled,#auth-submit:disabled{opacity:.55;cursor:wait}
+#signup-otp-error{text-align:center}
