@@ -201,3 +201,25 @@ textarea {
 .about{color:var(--muted);text-align:center;max-width:680px;margin:0 auto}
 .about h2{font-size:17px;color:var(--text);margin:4px 0 6px}
 .about p{margin:0;line-height:1.55;font-size:14px}
+
+/* Login / signup */
+.user-chip{font-weight:700;font-size:14px;padding:8px 4px;white-space:nowrap}
+.auth-screen{position:fixed;inset:0;z-index:50;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(700px 380px at 15% -5%,rgb(246 160 77/.25),transparent 60%),radial-gradient(700px 420px at 90% 0%,rgb(240 100 73/.20),transparent 60%),var(--bg)}
+.auth-screen[hidden]{display:none}
+.auth-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--border);border-radius:28px;box-shadow:var(--shadow);backdrop-filter:blur(14px);padding:32px 28px;text-align:center;animation:rise .4s ease both}
+.auth-mark{width:72px;height:72px;border-radius:20px;box-shadow:var(--shadow)}
+.auth-card h2{margin:16px 0 6px;font-size:28px;letter-spacing:-.02em}
+.auth-sub{margin:0 0 20px;color:var(--muted)}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:color-mix(in srgb,var(--panel) 70%,var(--border));border:1px solid var(--border);border-radius:999px;padding:5px;margin-bottom:18px}
+.auth-tabs button{border:0;background:transparent;color:var(--muted);border-radius:999px;padding:10px;font-weight:700}
+.auth-tabs button.active{background:#0a0a0a;color:#fff}
+#auth-form{display:flex;flex-direction:column;gap:14px;text-align:left}
+#auth-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+#auth-form label[hidden]{display:none}
+#auth-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
+#auth-form input:focus{border-color:var(--accent)}
+#auth-submit{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;margin-top:4px}
+.auth-guest{width:100%;margin-top:12px;border:1px solid var(--border);background:transparent;color:var(--text);border-radius:16px;padding:13px;font-weight:700}
+.auth-guest:hover{border-color:var(--accent)}
+.auth-error{margin:0;color:#d64545;font-size:14px}
+.auth-note{margin:16px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}

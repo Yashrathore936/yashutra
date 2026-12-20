@@ -342,3 +342,107 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   });
 }
+
+// --- Login / signup (browser-only account, no backend) ---
+// Account + session live only in localStorage. Password is stored
+// only as a salted SHA-256 hash; plaintext is never stored or sent.
+const ACCOUNTS_KEY = 'yashutra-accounts-v1';
+const SESSION_KEY = 'yashutra-session-v1';
+const GUEST_KEY = 'yashutra-guest-v1';
+const authScreen = document.querySelector('#auth-screen');
+const authForm = document.querySelector('#auth-form');
+const authError = document.querySelector('#auth-error');
+const authSubmit = document.querySelector('#auth-submit');
+const nameField = document.querySelector('#name-field');
+const tabLogin = document.querySelector('#tab-login');
+const tabSignup = document.querySelector('#tab-signup');
+const userChip = document.querySelector('#user-chip');
+const authOpen = document.querySelector('#auth-open');
+const logoutBtn = document.querySelector('#logout');
+let authMode = 'login';
+
+function loadAccounts() {
+  try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) || '{}') || {}; } catch { return {}; }
+}
+function currentSession() {
+  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null'); } catch { return null; }
+}
+async function hashPassword(salt, password) {
+  const data = new TextEncoder().encode(`${salt}:${password}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function setAuthMode(mode) {
+  authMode = mode;
+  tabLogin.classList.toggle('active', mode === 'login');
+  tabSignup.classList.toggle('active', mode === 'signup');
+  nameField.hidden = mode !== 'signup';
+  authSubmit.textContent = mode === 'signup' ? 'Create account' : 'Log in';
+  document.querySelector('#auth-password').autocomplete =
+    mode === 'signup' ? 'new-password' : 'current-password';
+  authError.hidden = true;
+}
+function showAuthError(msg) { authError.textContent = msg; authError.hidden = false; }
+function refreshAuthUI() {
+  const session = currentSession();
+  if (session?.name) {
+    userChip.textContent = `👋 ${session.name}`;
+    userChip.hidden = false;
+    logoutBtn.hidden = false;
+    authOpen.hidden = true;
+  } else {
+    userChip.hidden = true;
+    logoutBtn.hidden = true;
+    authOpen.hidden = false;
+  }
+}
+function closeAuth() { authScreen.hidden = true; inputEl.focus(); }
+
+tabLogin?.addEventListener('click', () => setAuthMode('login'));
+tabSignup?.addEventListener('click', () => setAuthMode('signup'));
+authOpen?.addEventListener('click', () => { authScreen.hidden = false; });
+document.querySelector('#auth-guest')?.addEventListener('click', () => {
+  try { localStorage.setItem(GUEST_KEY, '1'); } catch {}
+  closeAuth();
+});
+logoutBtn?.addEventListener('click', () => {
+  try { localStorage.removeItem(SESSION_KEY); localStorage.removeItem(GUEST_KEY); } catch {}
+  refreshAuthUI();
+  authScreen.hidden = false;
+});
+
+authForm?.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = document.querySelector('#auth-email').value.trim().toLowerCase();
+  const password = document.querySelector('#auth-password').value;
+  const name = document.querySelector('#auth-name').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Please enter a valid email.');
+  if (password.length < 6) return showAuthError('Password must be at least 6 characters.');
+  const accounts = loadAccounts();
+  try {
+    if (authMode === 'signup') {
+      if (!name) return showAuthError('Please enter your name.');
+      if (accounts[email]) return showAuthError('This email already has an account. Please log in.');
+      const salt = [...crypto.getRandomValues(new Uint8Array(16))]
+        .map((b) => b.toString(16).padStart(2, '0')).join('');
+      accounts[email] = { name, salt, hash: await hashPassword(salt, password) };
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name }));
+    } else {
+      const account = accounts[email];
+      if (!account) return showAuthError('No account for this email in this browser. Please sign up first.');
+      if ((await hashPassword(account.salt, password)) !== account.hash) {
+        return showAuthError('Wrong password. Please try again.');
+      }
+      localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name: account.name }));
+    }
+  } catch {
+    return showAuthError('Something went wrong. Please try again.');
+  }
+  document.querySelector('#auth-password').value = '';
+  refreshAuthUI();
+  closeAuth();
+});
+
+refreshAuthUI();
+if (!currentSession() && !localStorage.getItem(GUEST_KEY)) authScreen.hidden = false;

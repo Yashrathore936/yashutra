@@ -39,7 +39,7 @@
             <p>A general AI assistant, open to everyone.</p>
           </div>
         </div>
-        <div class="actions"><button id="video-toggle" class="ghost" type="button">🎬 Video</button><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
+        <div class="actions"><span id="user-chip" class="user-chip" hidden></span><button id="auth-open" class="ghost" type="button">Log in</button><button id="logout" class="ghost" type="button" hidden>Log out</button><button id="video-toggle" class="ghost" type="button">🎬 Video</button><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
       </header>
 
       <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
@@ -93,6 +93,33 @@
         AI can make mistakes. Check important information. Chats are stored only in your browser.
       </p>
     </main>
+
+    <div id="auth-screen" class="auth-screen" hidden role="dialog" aria-modal="true" aria-labelledby="auth-title">
+      <div class="auth-card">
+        <img class="auth-mark" src="/icon.svg" alt="Yashutra logo" width="72" height="72" />
+        <h2 id="auth-title">Welcome to Yashutra</h2>
+        <p class="auth-sub">Your free AI assistant, open to everyone.</p>
+        <div class="auth-tabs" role="tablist">
+          <button id="tab-login" type="button" class="active">Log in</button>
+          <button id="tab-signup" type="button">Sign up</button>
+        </div>
+        <form id="auth-form" novalidate>
+          <label id="name-field" hidden>Your name
+            <input id="auth-name" type="text" autocomplete="name" placeholder="Your name" maxlength="60" />
+          </label>
+          <label>Email
+            <input id="auth-email" type="email" autocomplete="email" placeholder="you@example.com" required />
+          </label>
+          <label>Password
+            <input id="auth-password" type="password" autocomplete="current-password" placeholder="••••••••" minlength="6" required />
+          </label>
+          <p id="auth-error" class="auth-error" role="alert" hidden></p>
+          <button id="auth-submit" type="submit">Log in</button>
+        </form>
+        <button id="auth-guest" type="button" class="auth-guest">Continue as guest</button>
+        <p class="auth-note">Your account is saved only in this browser. No password is ever sent anywhere.</p>
+      </div>
+    </div>
     <script src="/app.js"></script>
   </body>
 </html>
