@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0a0a0a" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <title>Yashutra Admin</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="admin-shell">
+      <header class="admin-top">
+        <div class="brand">
+          <img class="mark" src="/icon.svg" alt="" width="44" height="44" />
+          <div><h1>Yashutra Admin</h1><p>Owner dashboard — Yash only</p></div>
+        </div>
+        <div class="actions">
+          <a class="ghost admin-linkbtn" href="/">← Back to app</a>
+          <button id="admin-logout" class="ghost" type="button" hidden>Log out</button>
+        </div>
+      </header>
+
+      <section id="admin-auth" class="admin-card admin-auth">
+        <img class="auth-mark" src="/icon.svg" alt="Yashutra logo" width="72" height="72" />
+        <h2 id="admin-auth-title">Admin login</h2>
+        <p id="admin-auth-sub" class="auth-sub">Enter your admin password.</p>
+        <form id="admin-form" novalidate>
+          <label>Admin password
+            <input id="admin-password" type="password" autocomplete="current-password" placeholder="••••••••" required />
+          </label>
+          <label id="admin-confirm-field" hidden>Confirm password
+            <input id="admin-confirm" type="password" autocomplete="new-password" placeholder="••••••••" />
+          </label>
+          <p id="admin-error" class="auth-error" role="alert" hidden></p>
+          <button id="admin-submit" type="submit">Log in</button>
+        </form>
+        <p class="auth-note">Your admin password is saved only in this browser as a salted hash. It is never sent anywhere.</p>
+      </section>
+
+      <section id="admin-dashboard" hidden>
+        <p class="admin-note">⚠️ Honest note: this dashboard shows data saved in <strong>this browser only</strong> (users who signed up on this device/browser). Real all-users data needs a backend database later.</p>
+        <div class="admin-grid">
+          <div class="admin-card admin-stat"><span id="stat-users">0</span><p>Total users (this browser)</p></div>
+          <div class="admin-card admin-stat"><span id="stat-health">…</span><p>Site health</p></div>
+          <div class="admin-card admin-stat"><span id="stat-model">…</span><p>AI model</p></div>
+        </div>
+
+        <section class="admin-card">
+          <h2>👥 Users</h2>
+          <div class="admin-tablewrap">
+            <table class="admin-table">
+              <thead><tr><th>Name</th><th>Email</th><th>Joined</th></tr></thead>
+              <tbody id="users-body"></tbody>
+            </table>
+          </div>
+          <p id="users-empty" class="auth-sub" hidden>No users registered in this browser yet.</p>
+        </section>
+
+        <section class="admin-card">
+          <h2>🩺 Site check</h2>
+          <p id="health-detail" class="auth-sub">Checking…</p>
+          <button id="health-refresh" class="ghost" type="button">Check again</button>
+        </section>
+
+        <section class="admin-card">
+          <h2>🔗 Manage Yashutra</h2>
+          <div class="admin-links">
+            <a href="https://yashutra.vercel.app" target="_blank" rel="noopener">🌐 Live site</a>
+            <a href="https://vercel.com/dashboard" target="_blank" rel="noopener">▲ Vercel</a>
+            <a href="https://railway.app/dashboard" target="_blank" rel="noopener">🚂 Railway</a>
+            <a href="https://github.com/Yashrathore936/yashutra" target="_blank" rel="noopener">🐙 GitHub code</a>
+            <a href="https://search.google.com/search-console" target="_blank" rel="noopener">🔍 Google Search Console</a>
+          </div>
+        </section>
+
+        <section class="admin-card admin-danger">
+          <h2>🧹 Clear local data</h2>
+          <p class="auth-sub">Deletes users, login session and chats saved in this browser. Your admin password stays.</p>
+          <button id="clear-data" type="button">Clear local data</button>
+        </section>
+      </section>
+    </main>
+    <script src="/admin.js"></script>
+  </body>
+</html>

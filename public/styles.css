@@ -221,3 +221,28 @@ textarea {
 #auth-submit{border:0;border-radius:16px;background:linear-gradient(135deg,var(--accent),var(--accent-2));color:var(--accent-text);font-weight:800;padding:14px;margin-top:4px}
 .auth-error{margin:0;color:#d64545;font-size:14px}
 .auth-note{margin:16px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5}
+
+/* Admin page */
+.admin-shell{width:min(900px,100%);margin:0 auto;padding:22px 16px 40px}
+.admin-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.admin-linkbtn{text-decoration:none;display:inline-flex;align-items:center}
+.admin-card{background:var(--panel);border:1px solid var(--border);border-radius:24px;box-shadow:var(--shadow);padding:24px;margin-bottom:16px}
+.admin-auth{width:min(420px,100%);margin:30px auto;text-align:center}
+.admin-auth h2{margin:16px 0 6px;font-size:28px}
+#admin-form{display:flex;flex-direction:column;gap:14px;text-align:left}
+#admin-form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:600}
+#admin-form label[hidden]{display:none}
+#admin-form input{border:1px solid var(--border);border-radius:14px;padding:13px 14px;background:transparent;color:var(--text);font:inherit;outline:0}
+#admin-submit,#clear-data{border:0;border-radius:16px;background:#0a0a0a;color:#fff;font-weight:800;padding:14px;cursor:pointer}
+.admin-note{background:#fff4e5;border:1px solid #f6a04d;color:#7a4a12;border-radius:16px;padding:14px 16px;line-height:1.5}
+.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.admin-stat{text-align:center}
+.admin-stat span{font-size:30px;font-weight:800;word-break:break-word}
+.admin-stat p{color:var(--muted);margin:6px 0 0}
+.admin-tablewrap{overflow-x:auto}
+.admin-table{width:100%;border-collapse:collapse}
+.admin-table th,.admin-table td{text-align:left;padding:10px;border-bottom:1px solid var(--border)}
+.admin-links{display:flex;flex-wrap:wrap;gap:10px}
+.admin-links a{border:1px solid var(--border);border-radius:999px;padding:10px 16px;text-decoration:none;color:var(--text);font-weight:700;background:var(--panel)}
+.admin-danger{border-color:#e5a3a3}
+#clear-data{background:#c0392b}

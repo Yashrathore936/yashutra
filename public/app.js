@@ -420,7 +420,7 @@ authForm?.addEventListener('submit', async (event) => {
       if (accounts[email]) return showAuthError('This email already has an account. Please log in.');
       const salt = [...crypto.getRandomValues(new Uint8Array(16))]
         .map((b) => b.toString(16).padStart(2, '0')).join('');
-      accounts[email] = { name, salt, hash: await hashPassword(salt, password) };
+      accounts[email] = { name, salt, hash: await hashPassword(salt, password), createdAt: new Date().toISOString() };
       localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
       localStorage.setItem(SESSION_KEY, JSON.stringify({ email, name }));
     } else {
