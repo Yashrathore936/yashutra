@@ -30,8 +30,28 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+
+    <button id="sidebar-overlay" class="sidebar-overlay" type="button" aria-label="Close menu" hidden></button>
+    <aside id="sidebar" class="sidebar" aria-label="Yashutra menu">
+      <div class="sidebar-head"><span class="sidebar-title">Yashutra</span><button id="sidebar-close" class="sidebar-icon-btn" type="button" aria-label="Close sidebar" title="Close sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></button></div>
+      <nav class="sidebar-nav">
+        <button id="sb-new" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>New chat</button>
+        <button id="sb-images" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m5 19 5-5 3 3 3-3 3 3"/></svg>Images</button>
+        <button id="sb-plugins" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="2"/></svg>Plugins</button>
+        <button id="sb-plans" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M15 9.5c-.7-1-4.8-1.2-4.8 1 0 2.6 5.6 1.2 5.6 3.6 0 2.3-4.4 2-5.6.7"/></svg>See plans and pricing<svg class="sb-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
+        <button id="sb-help" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.7 2.7 0 1 1 3.8 2.4c-.9.4-1.3 1-1.3 2.1"/><path d="M12 17h.01"/></svg>Help<svg class="sb-ext" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 17 17 7M9 7h8v8"/></svg></button>
+        <button id="sb-research" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m4 11 13-6-4 14-3-5-6-3Z"/><path d="M10 14 17 5"/></svg>Deep research<span id="sb-research-state" class="sb-state">Off</span></button>
+        <button id="sb-settings" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2Z"/></svg>Settings</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <h2>Get responses<br/>tailored to you</h2>
+        <p>Log in to get answers based on saved chats, plus create images and upload files.</p>
+        <button id="sb-login" type="button">Log in</button>
+      </div>
+    </aside>
     <main class="shell">
       <header class="topbar">
+        <button id="sidebar-open" class="ghost sidebar-open" type="button" aria-label="Open menu" title="Open menu">☰</button>
         <div class="brand">
           <img class="mark" src="/icon.svg" alt="" width="44" height="44" />
           <div>
@@ -215,6 +235,7 @@
         <label>Anthropic API key <input id="anthropic-key" type="password" autocomplete="off" placeholder="sk-ant-…" /></label>
         <div class="keys-actions"><button id="keys-save" type="button">Save keys</button><button id="keys-clear" class="ghost" type="button">Remove keys</button><span id="keys-status"></span></div>
       </section>
+      <div id="research-chip" class="research-chip" hidden>🔭 Deep research is ON — answers will be detailed and structured. <button id="research-off" type="button">Turn off</button></div>
       <form id="composer" class="composer">
         <label class="sr-only" for="input">Message</label>
         <textarea
@@ -238,6 +259,40 @@
       </p>
     </main>
 
+
+    <div id="app-modal" class="app-modal" hidden role="dialog" aria-modal="true" aria-labelledby="app-modal-title">
+      <div class="app-modal-card">
+        <div class="app-modal-head"><h2 id="app-modal-title">Yashutra</h2><button id="app-modal-close" type="button" aria-label="Close">✕</button></div>
+        <section id="modal-plugins" class="modal-page" hidden>
+          <p>Turn tools on/off, or tap Open to use one now. Choices are saved in this browser.</p>
+          <div id="plugin-list" class="plugin-list"></div>
+        </section>
+        <section id="modal-plans" class="modal-page" hidden>
+          <div class="plan-card featured"><h3>Free plan — ₹0</h3><p>Chat with Gemini + FreeAI models, pictures, videos, music, code, 3D, writing and voice. No card needed.</p><button type="button" data-close-modal>Use free plan</button></div>
+          <div class="plan-card"><h3>Paid models — your own key</h3><p>GPT and Claude models are paid by their companies. Yashutra does not sell a subscription; add your own OpenAI/Anthropic API key only if you want those models.</p><button type="button" id="plans-keys">Add paid model key</button></div>
+          <p class="fineprint">Honest pricing: free tools can have daily limits from their providers.</p>
+        </section>
+        <section id="modal-help" class="modal-page" hidden>
+          <details open><summary>How do I make a picture?</summary><p>Tap Images in the menu, describe it, tap Create picture. Or in chat write “make a 3d picture of a flying car”.</p></details>
+          <details><summary>How do I make a video?</summary><p>Open Create → Video, choose template, size and length up to 3 minutes, then Make video and download.</p></details>
+          <details><summary>Why do GPT/Claude ask for a key?</summary><p>They are paid models. Gemini and FreeAI in Yashutra are free and need no key.</p></details>
+          <details><summary>Login / OTP problem?</summary><p>Check spam folder, wait 1 minute, tap Resend code. Google login and password login also work.</p></details>
+          <details><summary>Deep research kya hai?</summary><p>Menu se Deep research ON karo, phir question pucho. Answer detailed, headings aur summary ke saath milega.</p></details>
+          <p>More help: <a href="/privacy">Privacy Policy</a> · Contact: ajayrathorekg@gmail.com</p>
+        </section>
+        <section id="modal-settings" class="modal-page" hidden>
+          <label>Theme <select id="settings-theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+          <label>Model <select id="settings-model"></select></label>
+          <label>Voice language <select id="settings-voice"><option value="en-IN">English</option><option value="hi-IN">Hindi</option><option value="off">Voice off (video)</option></select></label>
+          <div class="settings-actions">
+            <button type="button" id="settings-clear-chat">Clear chat history</button>
+            <button type="button" id="settings-clear-data">Clear my browser data</button>
+          </div>
+          <p id="settings-status" role="status"></p>
+          <p class="fineprint">Clear data removes chats, pictures gallery and saved paid-model keys from this browser. Your login account stays unless you log out.</p>
+        </section>
+      </div>
+    </div>
     <div id="auth-screen" class="auth-screen" hidden role="dialog" aria-modal="true" aria-labelledby="auth-title">
       <div class="auth-layout">
       <aside class="auth-side">

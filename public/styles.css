@@ -378,3 +378,65 @@ textarea {
 .mic-icon{width:22px;height:22px;display:block;pointer-events:none}
 button.listening{color:#e33;border-color:#e33;outline:2px solid #e33;animation:pulse 1s infinite}
 @keyframes pulse{50%{opacity:.55}}
+
+/* ChatGPT-style dark sidebar + menu modals */
+.sidebar{position:fixed;inset:0 auto 0 0;width:280px;z-index:40;background:#000;color:#fff;display:flex;flex-direction:column;padding:18px 14px;overflow-y:auto;transition:transform .25s ease}
+.sidebar-head{display:flex;align-items:center;justify-content:space-between;padding:2px 8px 22px}
+.sidebar-title{font-size:25px;font-weight:700;letter-spacing:-.02em}
+.sidebar-icon-btn{border:0;background:transparent;color:#fff;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;cursor:pointer}
+.sidebar-icon-btn svg{width:24px;height:24px}
+.sidebar-icon-btn:hover,.sidebar-nav button:hover{background:#212121}
+.sidebar-nav{display:flex;flex-direction:column;gap:5px}
+.sidebar-nav button{display:flex;align-items:center;gap:15px;width:100%;border:0;background:transparent;color:#fff;text-align:left;font:inherit;font-size:17px;padding:12px 10px;border-radius:12px;cursor:pointer}
+.sidebar-nav button svg{width:23px;height:23px;flex:none}
+.sidebar-nav .sb-ext{width:17px;height:17px;margin-left:auto}
+.sb-state{margin-left:auto;font-size:12px;background:#2f2f2f;border-radius:999px;padding:3px 9px;color:#ddd}
+.sidebar-nav button.active{background:#212121}
+.sidebar-nav button.active .sb-state{background:#fff;color:#111;font-weight:800}
+.sidebar-bottom{margin-top:auto;border-top:1px solid #2b2b2b;padding:22px 8px 4px}
+.sidebar-bottom h2{margin:0 0 12px;font-size:24px;line-height:1.25;letter-spacing:-.02em}
+.sidebar-bottom p{margin:0 0 18px;color:#e5e5e5;line-height:1.45;font-size:15.5px}
+#sb-login{width:100%;border:0;border-radius:999px;background:#2f2f2f;color:#fff;font:inherit;font-weight:700;padding:15px;cursor:pointer}
+#sb-login:hover{background:#3d3d3d}
+.sidebar-overlay{position:fixed;inset:0;z-index:39;border:0;background:rgb(0 0 0/.55)}
+.sidebar-overlay[hidden]{display:none}
+.sidebar-open{display:none}
+@media(min-width:900px){
+  body{padding-left:280px}
+  body.sidebar-collapsed{padding-left:0}
+  body.sidebar-collapsed .sidebar{transform:translateX(-100%)}
+  body.sidebar-collapsed .sidebar-open{display:inline-flex}
+}
+@media(max-width:899px){
+  .sidebar{transform:translateX(-100%);width:min(320px,88vw);box-shadow:20px 0 60px rgb(0 0 0/.45)}
+  body.sidebar-open .sidebar{transform:none}
+  .sidebar-open{display:inline-flex}
+  .topbar{flex-wrap:wrap}
+  .actions{flex-wrap:wrap}
+}
+.research-chip{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#111;color:#fff;border-radius:16px;padding:11px 14px;font-weight:650}
+.research-chip[hidden]{display:none}
+.research-chip button{border:1px solid #555;background:transparent;color:#fff;border-radius:999px;padding:6px 11px;cursor:pointer}
+.app-modal{position:fixed;inset:0;z-index:60;background:rgb(0 0 0/.62);display:flex;align-items:center;justify-content:center;padding:16px}
+.app-modal[hidden]{display:none}
+.app-modal-card{width:min(620px,100%);max-height:90dvh;overflow:auto;background:#212121;color:#fff;border:1px solid #424242;border-radius:26px;padding:22px;box-shadow:0 24px 70px rgb(0 0 0/.5)}
+.app-modal-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.app-modal-head h2{margin:0;font-size:26px}
+#app-modal-close{border:0;background:#2f2f2f;color:#fff;width:38px;height:38px;border-radius:50%;cursor:pointer;font-size:17px}
+.modal-page[hidden]{display:none}
+.modal-page p{line-height:1.55;color:#e8e8e8}
+.plugin-list{display:flex;flex-direction:column;gap:10px}
+.plugin-row{display:flex;align-items:center;gap:12px;border:1px solid #424242;border-radius:18px;padding:13px 14px}
+.plugin-row div{flex:1}.plugin-row strong{display:block}.plugin-row span{color:#bbb;font-size:13.5px}
+.plugin-row button,.plan-card button,.settings-actions button{border:1px solid #555;background:#2f2f2f;color:#fff;border-radius:999px;padding:9px 14px;font:inherit;font-weight:700;cursor:pointer}
+.plugin-row button.on{background:#fff;color:#111}
+.plan-card{border:1px solid #424242;border-radius:20px;padding:18px;margin:12px 0}
+.plan-card.featured{border-color:#fff;background:#2a2a2a}
+.plan-card h3{margin:0 0 8px}
+.modal-page details{border:1px solid #424242;border-radius:16px;padding:13px 15px;margin:10px 0}
+.modal-page summary{font-weight:750;cursor:pointer}
+.modal-page a{color:#fff}
+#modal-settings label{display:flex;flex-direction:column;gap:7px;font-weight:700;margin:14px 0}
+#modal-settings select{border:1px solid #555;border-radius:14px;padding:12px;background:#2f2f2f;color:#fff;font:inherit}
+.settings-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+#settings-clear-data{border-color:#e57373;color:#ffb3b3}

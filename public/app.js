@@ -191,7 +191,7 @@ async function sendMessage(text) {
     const response = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages: history.slice(-30), provider, model, ...(apiKey ? { apiKey } : {}) }),
+      body: JSON.stringify({ messages: (() => { const msgs = history.slice(-30).map(m=>({...m})); try { if (localStorage.getItem('yashutra-deep-research')==='1' && msgs.length) { const last=msgs[msgs.length-1]; if(last.role==='user') last.content = 'DEEP RESEARCH MODE. Research this question thoroughly from your knowledge. Give a detailed, structured answer with: short summary, main sections with headings, key facts, different views if relevant, practical conclusion, and clearly say what is uncertain or may need checking. Do not invent sources, links or live web results. Question: ' + last.content; } } catch {} return msgs; })(), provider, model, ...(apiKey ? { apiKey } : {}) }),
     });
 
     if (!response.ok) {
@@ -757,10 +757,12 @@ function refreshAuthUI() {
     userChip.hidden = false;
     logoutBtn.hidden = false;
     authOpen.hidden = true;
+    const sb=document.querySelector('#sb-login'); if(sb) sb.textContent=`👋 ${session.name}`;
   } else {
     userChip.hidden = true;
     logoutBtn.hidden = true;
     authOpen.hidden = false;
+    const sb=document.querySelector('#sb-login'); if(sb) sb.textContent='Log in';
   }
 }
 function closeAuth() { authScreen.hidden = true; inputEl.focus(); }
@@ -1521,3 +1523,144 @@ document.querySelector('#voice-mic')?.addEventListener('click', (e) => {
     buttonEl: e.currentTarget,
   });
 });
+
+// --- ChatGPT-style sidebar: New chat / Images / Plugins / Plans / Help /
+// Deep research / Settings (all working) ---
+(() => {
+  const $ = (id) => document.querySelector(id);
+  const sidebar = $('#sidebar'), overlay = $('#sidebar-overlay');
+  const isMobile = () => window.matchMedia('(max-width: 899px)').matches;
+  function openSidebar() {
+    if (isMobile()) { document.body.classList.add('sidebar-open'); overlay.hidden = false; }
+    else document.body.classList.remove('sidebar-collapsed');
+  }
+  function closeSidebar() {
+    document.body.classList.remove('sidebar-open'); overlay.hidden = true;
+    if (!isMobile()) document.body.classList.add('sidebar-collapsed');
+  }
+  function closeMobileSidebar() { if (isMobile()) closeSidebar(); }
+  $('#sidebar-open')?.addEventListener('click', openSidebar);
+  $('#sidebar-close')?.addEventListener('click', closeSidebar);
+  overlay?.addEventListener('click', closeSidebar);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMobileSidebar(); closeModal(); } });
+
+  function startNewChat() {
+    history = []; saveHistory();
+    messagesEl.replaceChildren();
+    const w = document.createElement('div'); w.className = 'welcome'; w.id = 'welcome';
+    w.innerHTML = '<h2>What can I help with?</h2><p>Ask a question, brainstorm an idea, draft something, or get help with code.</p>';
+    messagesEl.append(w);
+    closeMobileSidebar(); inputEl.focus();
+  }
+  $('#sb-new')?.addEventListener('click', startNewChat);
+  $('#sb-images')?.addEventListener('click', () => { openStudio('image-panel'); closeMobileSidebar(); $('#image-panel')?.scrollIntoView({behavior:'smooth'}); $('#image-prompt')?.focus(); });
+  $('#sb-login')?.addEventListener('click', () => {
+    if (currentSession()?.name) { closeMobileSidebar(); inputEl.focus(); return; }
+    showAuthLanding(); authScreen.hidden = false;
+  });
+
+  // Modal pages
+  const modal = $('#app-modal'), modalTitle = $('#app-modal-title');
+  const PAGES = { plugins:['Plugins','modal-plugins'], plans:['See plans and pricing','modal-plans'], help:['Help','modal-help'], settings:['Settings','modal-settings'] };
+  function openModal(key) {
+    const [title, id] = PAGES[key]; modalTitle.textContent = title;
+    for (const [, pid] of Object.values(PAGES)) document.getElementById(pid).hidden = pid !== id;
+    if (key === 'settings') syncSettings();
+    if (key === 'plugins') renderPlugins();
+    modal.hidden = false; closeMobileSidebar();
+  }
+  function closeModal() { if (modal) modal.hidden = true; }
+  window.closeModal = closeModal;
+  $('#app-modal-close')?.addEventListener('click', closeModal);
+  modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+  document.querySelectorAll('[data-close-modal]').forEach(b=>b.addEventListener('click',closeModal));
+  $('#sb-plugins')?.addEventListener('click', () => openModal('plugins'));
+  $('#sb-plans')?.addEventListener('click', () => openModal('plans'));
+  $('#sb-help')?.addEventListener('click', () => openModal('help'));
+  $('#sb-settings')?.addEventListener('click', () => openModal('settings'));
+  $('#plans-keys')?.addEventListener('click', () => { closeModal(); const k=$('#keys-panel'); if(k){k.hidden=false;k.scrollIntoView({behavior:'smooth'});} });
+
+  // Plugins: real tools, toggle saved, Open jumps to tool
+  const PLUGINS = [
+    ['image','🖼️ Images','Create photo, 2D, 3D, anime pictures','image-panel'],
+    ['video','🎬 Video','Trending templates, voiceover, up to 3 min','video-panel'],
+    ['music','🎵 Music','Melody maker + WAV download','music-panel'],
+    ['code','💻 Code','Write runnable web apps/games','code-panel'],
+    ['scene','🧊 3D','Rotating 3D shapes','scene-panel'],
+    ['writing','✍️ Writing','Poem, story, essay, letter','writing-panel'],
+    ['voice','🎤 Voice','Read aloud + microphone','voice-panel'],
+    ['models','🤖 Models','Free Gemini/FreeAI + paid GPT/Claude','model-bar'],
+  ];
+  function pluginState() { try { return JSON.parse(localStorage.getItem('yashutra-plugins')||'{}'); } catch { return {}; } }
+  function applyPlugins() {
+    const st = pluginState();
+    for (const [key,,,panel] of PLUGINS) {
+      const on = st[key] !== false;
+      document.querySelectorAll(`[data-studio="${panel}"]`).forEach(b=>b.style.display=on?'':'none');
+      if (key==='image') { const b=$('#image-toggle'); if(b)b.style.display=on?'':'none'; }
+      if (key==='video') { const b=$('#video-toggle'); if(b)b.style.display=on?'':'none'; }
+      if (key==='models') { const b=document.querySelector('.model-bar'); if(b)b.style.display=on?'':'none'; }
+      if (!on) { const el=document.getElementById(panel); if(el) el.hidden=true; }
+    }
+  }
+  function renderPlugins() {
+    const list = $('#plugin-list'); if (!list) return;
+    const st = pluginState(); list.replaceChildren();
+    for (const [key,name,desc,panel] of PLUGINS) {
+      const on = st[key] !== false;
+      const row = document.createElement('div'); row.className='plugin-row';
+      row.innerHTML = `<div><strong></strong><span></span></div>`;
+      row.querySelector('strong').textContent=name; row.querySelector('span').textContent=desc;
+      const toggle=document.createElement('button'); toggle.type='button'; toggle.textContent=on?'On':'Off'; toggle.className=on?'on':'';
+      toggle.setAttribute('aria-pressed', String(on));
+      toggle.addEventListener('click',()=>{ const s=pluginState(); s[key]=!on; try{localStorage.setItem('yashutra-plugins',JSON.stringify(s));}catch{} applyPlugins(); renderPlugins(); });
+      const open=document.createElement('button'); open.type='button'; open.textContent='Open';
+      open.addEventListener('click',()=>{ closeModal();
+        if (panel==='model-bar') { document.querySelector('.model-bar')?.scrollIntoView({behavior:'smooth'}); $('#model-picker')?.focus(); }
+        else { openStudio(panel); document.getElementById(panel)?.scrollIntoView({behavior:'smooth'}); }
+      });
+      row.append(toggle,open); list.append(row);
+    }
+  }
+  applyPlugins();
+
+  // Deep research mode
+  const researchBtn=$('#sb-research'), researchState=$('#sb-research-state'), chip=$('#research-chip');
+  function syncResearch() {
+    let on=false; try{on=localStorage.getItem('yashutra-deep-research')==='1';}catch{}
+    researchBtn?.classList.toggle('active',on);
+    researchBtn?.setAttribute('aria-pressed',String(on));
+    if(researchState) researchState.textContent=on?'On':'Off';
+    if(chip) chip.hidden=!on;
+    inputEl.placeholder=on?'Ask a deep research question…':'Message your assistant…';
+  }
+  function setResearch(on){ try{localStorage.setItem('yashutra-deep-research',on?'1':'0');}catch{} syncResearch(); }
+  researchBtn?.addEventListener('click',()=>{ let on=false; try{on=localStorage.getItem('yashutra-deep-research')==='1';}catch{} setResearch(!on); closeMobileSidebar(); inputEl.focus(); });
+  $('#research-off')?.addEventListener('click',()=>setResearch(false));
+  syncResearch();
+
+  // Settings
+  function syncSettings() {
+    const t=$('#settings-theme'); if(t)t.value=document.documentElement.dataset.theme==='dark'?'dark':'light';
+    const sm=$('#settings-model'), mp=$('#model-picker');
+    if(sm&&mp){ if(!sm.options.length) sm.innerHTML=mp.innerHTML; sm.value=mp.value; }
+    const sv=$('#settings-voice'), vv=$('#video-voice');
+    if(sv){ try{sv.value=localStorage.getItem('yashutra-voice-lang')||vv?.value||'en-IN';}catch{sv.value=vv?.value||'en-IN';} }
+  }
+  $('#settings-theme')?.addEventListener('change',(e)=>applyTheme(e.target.value));
+  $('#settings-model')?.addEventListener('change',(e)=>{ const mp=$('#model-picker'); if(mp){mp.value=e.target.value; mp.dispatchEvent(new Event('change'));} });
+  $('#settings-voice')?.addEventListener('change',(e)=>{
+    try{localStorage.setItem('yashutra-voice-lang',e.target.value);}catch{}
+    const vv=$('#video-voice'); if(vv && [...vv.options].some(o=>o.value===e.target.value)) vv.value=e.target.value;
+    const st=$('#settings-status'); if(st)st.textContent='Voice saved ✅';
+  });
+  $('#settings-clear-chat')?.addEventListener('click',()=>{ startNewChat(); const st=$('#settings-status'); if(st)st.textContent='Chat history cleared ✅'; });
+  $('#settings-clear-data')?.addEventListener('click',()=>{
+    if(!confirm('Clear chats, picture gallery and saved paid-model keys from this browser?'))return;
+    history=[]; saveHistory();
+    for(const k of ['yashutra-images-v1','yashutra-key-openai','yashutra-key-anthropic']) try{localStorage.removeItem(k);}catch{}
+    renderGallery(); startNewChat();
+    const st=$('#settings-status'); if(st)st.textContent='Browser data cleared ✅';
+  });
+  refreshAuthUI();
+})();
