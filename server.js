@@ -51,6 +51,53 @@ const OTP_CONFIGURED = Boolean(BREVO_API_KEY || RESEND_API_KEY);
 // Cloud Console and sets GOOGLE_CLIENT_ID in the hosting panel. The ID is
 // public by design; ID tokens are verified server-side against Google.
 const GOOGLE_CLIENT_ID = (process.env.GOOGLE_CLIENT_ID || '').trim();
+// Free image creation via Pollinations (no API key). Server proxy keeps the
+// site CSP same-origin and lets us validate prompt/style/seed.
+const IMAGE_STYLES = {
+  photo: 'ultra realistic photograph, natural lighting, sharp detail, 8k',
+  '2d': '2D cartoon illustration, flat colors, clean outlines, cute animation style',
+  '3d': '3D render, Pixar style, soft studio lighting, detailed, cute',
+  anime: 'anime style illustration, vibrant colors, detailed, studio quality',
+};
+function buildImageUrl(prompt, style, seed) {
+  const suffix = IMAGE_STYLES[style] || IMAGE_STYLES.photo;
+  const full = `${prompt}, ${suffix}`;
+  return `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+}
+async function handleImage(req, res, url) {
+  const prompt = (url.searchParams.get('prompt') || '').trim().slice(0, 300);
+  const style = IMAGE_STYLES[url.searchParams.get('style')] ? url.searchParams.get('style') : 'photo';
+  let seed = Number.parseInt(url.searchParams.get('seed') || '', 10);
+  if (!Number.isFinite(seed) || seed < 0 || seed > 999999999) seed = Math.floor(Math.random() * 1000000000);
+  if (!prompt) return sendJson(res, 400, { error: 'Please describe the picture first.' });
+  if (isRateLimited(req)) return sendJson(res, 429, { error: 'Too many pictures. Please wait a little and try again.' });
+  try {
+    let buffer = null; let type = '';
+    for (let attempt = 0; attempt < 3 && !buffer; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 2000 * attempt));
+      const upstream = await fetch(buildImageUrl(prompt, style, seed + attempt), {
+        headers: { Accept: 'image/*' },
+        signal: AbortSignal.timeout(90000),
+      }).catch(() => null);
+      if (!upstream) continue;
+      type = upstream.headers.get('content-type') || '';
+      const body = Buffer.from(await upstream.arrayBuffer().catch(() => new ArrayBuffer(0)));
+      // Pollinations sometimes returns 503 with a placeholder image while
+      // busy; only accept a real 200 image, otherwise retry.
+      if (upstream.ok && type.startsWith('image/') && body.length > 5000) buffer = body;
+    }
+    if (!buffer) throw new Error('upstream image failed');
+    res.writeHead(200, {
+      'Content-Type': type.split(';')[0],
+      'Content-Length': buffer.length,
+      'Cache-Control': 'public, max-age=86400',
+      'Content-Disposition': 'inline; filename="yashutra-image.jpg"',
+    });
+    return res.end(buffer);
+  } catch {
+    return sendJson(res, 502, { error: 'Picture could not be created. Please try again.' });
+  }
+}
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
@@ -554,6 +601,10 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (req.method === 'GET' && url.pathname === '/api/image') {
+      return await handleImage(req, res, url);
+    }
+
     if (req.method === 'POST' && url.pathname === '/api/chat') {
       return await handleChat(req, res);
     }
@@ -612,5 +663,6 @@ module.exports = {
   server,
   validateMessages,
   // Exported for unit tests only.
+  imageInternals: { buildImageUrl, IMAGE_STYLES },
   otpInternals: { normalizeEmail, createOtpRecord, verifyOtpRecord, OTP_TTL_MS, OTP_MAX_ATTEMPTS },
 };

@@ -111,6 +111,75 @@ async function sendMessage(text) {
   bubble.classList.add('typing');
   let answer = '';
 
+  const videoMatch = content.match(/\b(?:make|create|generate)\b[^.?!]*\bvideo\b\s*(?:of|about|for)?\s*(.*)/i)
+    || content.match(/\bvideo\b[^.?!]*\b(?:banao|bana do|banado)\b\s*(.*)/i);
+  if (videoMatch) {
+    try {
+      const topic = (videoMatch[1] || '').trim() || content;
+      const mins = content.match(/(\d)\s*(?:min|minute)/i);
+      const durationSec = mins ? Math.min(180, Math.max(30, Number(mins[1]) * 60)) : 30;
+      bubble.replaceChildren();
+      const intro = document.createElement('div');
+      intro.innerHTML = renderMarkdown(`🎬 Making your ${durationSec >= 60 ? (durationSec/60) + ' minute ' : durationSec + ' second '}video: **${topic}** … rendering takes time, keep tab open.`);
+      const canvas = document.createElement('canvas');
+      canvas.width = 640; canvas.height = 360; canvas.className = 'chat-video';
+      const status = document.createElement('div');
+      bubble.append(intro, canvas, status);
+      const blob = await renderAnimatedVideo(canvas, topic, 'sunset', durationSec,
+        (done, total, chapter) => { status.textContent = `${chapter} — ${Math.floor(done)}s / ${total}s`; }, /[\u0900-\u097F]|hindi/i.test(content) ? 'hi-IN' : 'en-IN');
+      if (blob) {
+        const dl = document.createElement('a');
+        dl.className = 'chat-image-download'; dl.href = URL.createObjectURL(blob);
+        dl.download = 'yashutra-video.webm'; dl.textContent = '⬇ Download video';
+        bubble.append(dl);
+        status.textContent = '✅ Video ready!';
+      } else status.textContent = 'Watch above — download not supported in this browser.';
+      history.push({ role: 'assistant', content: `Here is your video: ${topic}` });
+      saveHistory();
+    } catch (error) {
+      bubble.innerHTML = renderMarkdown('Video could not be made. Please try again.');
+    } finally {
+      bubble.classList.remove('typing'); sending = false; sendEl.disabled = false; inputEl.focus();
+    }
+    return;
+  }
+
+  const imageRequest = detectImageRequest(content);
+  if (imageRequest) {
+    try {
+      bubble.innerHTML = renderMarkdown(`🎨 Creating your ${imageRequest.style === 'photo' ? '' : imageRequest.style.toUpperCase() + ' '}picture: **${imageRequest.prompt}** … please wait.`);
+      const item = generateImage(imageRequest.prompt, imageRequest.style);
+      await new Promise((resolve, reject) => {
+        const probe = new Image();
+        probe.onload = resolve;
+        probe.onerror = () => reject(new Error('Picture could not be created. Please try again.'));
+        probe.src = item.url;
+      });
+      bubble.replaceChildren();
+      const intro = document.createElement('div');
+      intro.innerHTML = renderMarkdown(`Here is your picture: **${imageRequest.prompt}**`);
+      const img = document.createElement('img');
+      img.className = 'chat-image'; img.src = item.url; img.alt = imageRequest.prompt;
+      const dl = document.createElement('a');
+      dl.className = 'chat-image-download'; dl.href = item.url;
+      dl.download = 'yashutra-picture.jpg'; dl.textContent = '⬇ Download picture';
+      bubble.append(intro, img, dl);
+      saveToGallery(item);
+      history.push({ role: 'assistant', content: `Here is your picture: ${imageRequest.prompt}` });
+      saveHistory();
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    } catch (error) {
+      bubble.closest('.message')?.classList.add('error');
+      bubble.innerHTML = renderMarkdown(error.message || 'Picture could not be created. Please try again.');
+    } finally {
+      bubble.classList.remove('typing');
+      sending = false;
+      sendEl.disabled = false;
+      inputEl.focus();
+    }
+    return;
+  }
+
   try {
     const pickerValue = document.querySelector('#model-picker')?.value || 'gemini:gemini-3.5-flash-lite';
     const sep = pickerValue.indexOf(':');
@@ -216,6 +285,125 @@ document.addEventListener('keydown', (event) => {
   }
 });
 
+
+// --- Image creation: free Pollinations via /api/image proxy, no API key ---
+const IMAGE_GALLERY_KEY = 'yashutra-images-v1';
+const imageToggle = document.querySelector('#image-toggle');
+const imagePanel = document.querySelector('#image-panel');
+const imagePrompt = document.querySelector('#image-prompt');
+const imageStyle = document.querySelector('#image-style');
+const imageMake = document.querySelector('#image-make');
+const imageStatus = document.querySelector('#image-status');
+const imageResult = document.querySelector('#image-result');
+const imageImg = document.querySelector('#image-img');
+const imageCaption = document.querySelector('#image-caption');
+const imageDownload = document.querySelector('#image-download');
+const imageRetry = document.querySelector('#image-retry');
+const imageGallery = document.querySelector('#image-gallery');
+const galleryTitle = document.querySelector('#gallery-title');
+let lastImageRequest = null;
+
+function imageUrl(prompt, style, seed) {
+  return `/api/image?prompt=${encodeURIComponent(prompt)}&style=${encodeURIComponent(style)}&seed=${seed}`;
+}
+function loadGallery() {
+  try { const g = JSON.parse(localStorage.getItem(IMAGE_GALLERY_KEY) || '[]'); return Array.isArray(g) ? g : []; } catch { return []; }
+}
+function saveToGallery(item) {
+  try {
+    const g = [item, ...loadGallery().filter((x) => x.url !== item.url)].slice(0, 24);
+    localStorage.setItem(IMAGE_GALLERY_KEY, JSON.stringify(g));
+  } catch {}
+  renderGallery();
+}
+function renderGallery() {
+  if (!imageGallery) return;
+  const g = loadGallery();
+  if (galleryTitle) galleryTitle.hidden = !g.length;
+  imageGallery.replaceChildren();
+  for (const item of g) {
+    const fig = document.createElement('figure');
+    const img = document.createElement('img');
+    img.src = item.url; img.alt = item.prompt; img.loading = 'lazy';
+    const cap = document.createElement('figcaption');
+    cap.textContent = `${item.prompt} (${item.style}) `;
+    const a = document.createElement('a');
+    a.href = item.url; a.download = 'yashutra-picture.jpg'; a.textContent = '⬇ Download';
+    cap.append(a);
+    fig.append(img, cap);
+    imageGallery.append(fig);
+  }
+}
+function generateImage(prompt, style) {
+  const seed = Math.floor(Math.random() * 1000000000);
+  const url = imageUrl(prompt, style, seed);
+  return { prompt, style, seed, url, at: Date.now() };
+}
+async function makePicture() {
+  const prompt = imagePrompt.value.trim();
+  if (!prompt) { imageStatus.textContent = 'Please describe the picture first.'; imagePrompt.focus(); return; }
+  const item = generateImage(prompt, imageStyle.value);
+  lastImageRequest = { prompt, style: imageStyle.value };
+  imageMake.disabled = true;
+  imageStatus.textContent = '🎨 Creating your picture… please wait (10–30 seconds).';
+  imageResult.hidden = true;
+  try {
+    await new Promise((resolve, reject) => {
+      const probe = new Image();
+      probe.onload = resolve;
+      probe.onerror = () => reject(new Error('load failed'));
+      probe.src = item.url;
+    });
+    imageImg.src = item.url;
+    imageCaption.textContent = prompt;
+    imageDownload.href = item.url;
+    imageResult.hidden = false;
+    imageStatus.textContent = '✅ Your picture is ready — download it below.';
+    saveToGallery(item);
+  } catch {
+    imageStatus.textContent = '❌ Picture could not be created. Please tap Make again / Create picture to retry.';
+    imageResult.hidden = false;
+    imageImg.removeAttribute('src');
+    imageCaption.textContent = prompt;
+    imageDownload.removeAttribute('href');
+  } finally {
+    imageMake.disabled = false;
+  }
+}
+imageToggle?.addEventListener('click', () => {
+  imagePanel.hidden = !imagePanel.hidden;
+  if (!imagePanel.hidden) { renderGallery(); imagePrompt.focus(); }
+});
+imageMake?.addEventListener('click', makePicture);
+imagePrompt?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); makePicture(); } });
+imageRetry?.addEventListener('click', () => {
+  if (lastImageRequest) { imagePrompt.value = lastImageRequest.prompt; imageStyle.value = lastImageRequest.style; }
+  makePicture();
+});
+renderGallery();
+
+// Chat picture requests (English / Hindi / Hinglish): "make a picture of…",
+// "3d photo banao…", "तस्वीर बनाओ…" → generate image right in chat.
+function detectImageRequest(text) {
+  const t = text.toLowerCase();
+  const style = /\b3\s?d\b/.test(t) ? '3d' : /\b2\s?d\b|cartoon/.test(t) ? '2d' : /anime/.test(t) ? 'anime' : 'photo';
+  const en = /\b(make|create|draw|generate|paint|design|show me|give me)\b[^.?!]*\b(picture|image|photo|pic|drawing|painting|poster|wallpaper|3d|2d|anime)\b/.test(t)
+    || /\b(picture|image|photo|pic|drawing)\b[^.?!]*\b(make|create|draw|generate|please)\b/.test(t);
+  const hinglish = /\b(banao|bana do|banado|bana|dikhao|chahiye)\b/.test(t) && /\b(picture|image|photo|pic|tasveer|tasvir|drawing|3d|2d|anime)\b/.test(t)
+    || /\b(picture|image|photo|pic|tasveer|tasvir)\b[^.?!]*\b(banao|bana|dikhao)\b/.test(t);
+  const hindi = /(तस्वीर|फोटो|पिक्चर|इमेज|चित्र|ड्राइंग)/.test(text) && /(बनाओ|बना|दिखाओ|चाहिए|बनाकर)/.test(text);
+  if (!en && !hinglish && !hindi) return null;
+  let prompt = text
+    .replace(/^(please\s+)?(make|create|draw|generate|paint|design|show me|give me)\s+(me\s+)?(a|an|the)?\s*/i, '')
+    .replace(/\b(picture|image|photo|pic|drawing|painting|poster|wallpaper)\s+(of|for)?\s*/i, '')
+    .replace(/\b(3d|2d|anime|cartoon)\b/gi, '')
+    .replace(/\b(banao|bana do|banado|bana|dikhao|chahiye|tasveer|tasvir)\b/gi, '')
+    .replace(/(तस्वीर|फोटो|पिक्चर|इमेज|चित्र|ड्राइंग|बनाओ|बना दो|बनाकर|दिखाओ|चाहिए)/g, '')
+    .replace(/\s+/g, ' ').trim().replace(/^of\s+/i, '');
+  if (!prompt) prompt = text;
+  return { prompt, style };
+}
+
 // --- Video creation: animated canvas recorded to a downloadable WebM ---
 const videoToggle = document.querySelector('#video-toggle');
 const videoPanel = document.querySelector('#video-panel');
@@ -260,82 +448,120 @@ function wrapText(ctx, text, maxWidth) {
   return lines.slice(0, 4);
 }
 
-async function makeVideo() {
-  const prompt = videoPrompt.value.trim() || 'A beautiful Yashutra video';
-  const theme = VIDEO_THEMES[videoStyle.value] || VIDEO_THEMES.sunset;
-  const rand = seedFrom(prompt + videoStyle.value);
+function videoPlan(prompt, durationSec) {
+  const chapterSec = 15;
+  const count = Math.max(1, Math.ceil(durationSec / chapterSec));
+  const beats = ['Beginning','The journey starts','A surprise comes','Working together','The big moment','Happy ending','New adventure','Celebration','The lesson','Finale'];
+  return Array.from({ length: count }, (_, i) => ({
+    title: `Chapter ${i + 1}: ${beats[i % beats.length]}`,
+    text: i === 0 ? prompt : `${prompt} — ${beats[i % beats.length].toLowerCase()}`,
+    start: i * chapterSec,
+  }));
+}
+window.__yashutraVideoPlan = videoPlan;
+
+async function renderAnimatedVideo(canvas, prompt, style, durationSec, onProgress, voiceLang = 'en-IN') {
+  const themes = Object.values(VIDEO_THEMES);
+  const baseTheme = VIDEO_THEMES[style] || VIDEO_THEMES.sunset;
+  const rand = seedFrom(prompt + style);
   const particles = Array.from({ length: 90 }, () => ({
     x: rand(), y: rand(), r: 1 + rand() * 3, speed: 0.02 + rand() * 0.08, drift: rand() * 6.28,
   }));
-  const ctx = videoCanvas.getContext('2d');
-  const W = videoCanvas.width, H = videoCanvas.height;
-  const duration = 6000;
-  videoMake.disabled = true;
-  videoDownload.hidden = true;
-  videoStatus.textContent = 'Creating your video…';
-
-  let recorder = null;
-  const chunks = [];
-  if (window.MediaRecorder && videoCanvas.captureStream) {
-    recorder = new MediaRecorder(videoCanvas.captureStream(30), { mimeType: 'video/webm' });
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const chapters = videoPlan(prompt, durationSec);
+  let recorder = null; const chunks = []; let audioCtx = null;
+  if (window.MediaRecorder && canvas.captureStream) {
+    const stream = canvas.captureStream(30);
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const dest = audioCtx.createMediaStreamDestination();
+      const notes = melodyNotes(prompt, 'happy');
+      const totalNotes = Math.ceil(durationSec / 0.28);
+      scheduleMelody(audioCtx, dest, Array.from({length: totalNotes}, (_,i)=>notes[i % notes.length]), audioCtx.currentTime + 0.05);
+      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    } catch {}
+    recorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
     recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    recorder.start();
+    recorder.start(1000);
   }
-
+  let spokenChapter = -1;
+  const speakChapter = (chapter) => {
+    if (!voiceLang || voiceLang === 'off' || !('speechSynthesis' in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(`${chapter.title}. ${chapter.text}`);
+      utter.lang = voiceLang; utter.rate = 0.95;
+      const voice = speechSynthesis.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(voiceLang.slice(0,2)));
+      if (voice) utter.voice = voice;
+      speechSynthesis.speak(utter);
+    } catch {}
+  };
   const start = performance.now();
   await new Promise((resolve) => {
     function frame(now) {
-      const t = Math.min((now - start) / duration, 1);
+      const elapsed = (now - start) / 1000;
+      const t = Math.min(elapsed / durationSec, 1);
+      const chapterIndex = Math.min(chapters.length - 1, Math.floor(elapsed / 15));
+      const chapter = chapters[chapterIndex];
+      if (chapterIndex !== spokenChapter) { spokenChapter = chapterIndex; speakChapter(chapter); }
+      const theme = themes[(themes.indexOf(baseTheme) + Math.floor(elapsed / 15)) % themes.length] || baseTheme;
       const grad = ctx.createLinearGradient(0, H, 0, 0);
       grad.addColorStop(0, theme[0]); grad.addColorStop(0.55, theme[1]); grad.addColorStop(1, theme[2]);
       ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-      // Rising sun/moon orb
-      const orbY = H * 0.85 - t * H * 0.45;
+      const orbY = H * 0.85 - ((elapsed % 15) / 15) * H * 0.45;
       const orb = ctx.createRadialGradient(W / 2, orbY, 5, W / 2, orbY, 130);
       orb.addColorStop(0, theme[3]); orb.addColorStop(1, 'transparent');
       ctx.fillStyle = orb; ctx.beginPath(); ctx.arc(W / 2, orbY, 130, 0, 6.29); ctx.fill();
       ctx.fillStyle = theme[3]; ctx.beginPath(); ctx.arc(W / 2, orbY, 42, 0, 6.29); ctx.fill();
-      // Rolling hills
       for (let layer = 0; layer < 3; layer++) {
         ctx.fillStyle = `rgba(0,0,0,${0.14 + layer * 0.13})`;
         ctx.beginPath(); ctx.moveTo(0, H);
-        for (let x = 0; x <= W; x += 16) {
-          ctx.lineTo(x, H * (0.72 + layer * 0.09) + Math.sin(x / 90 + layer * 2 + t * 2) * 14);
-        }
+        for (let x = 0; x <= W; x += 16) ctx.lineTo(x, H * (0.72 + layer * 0.09) + Math.sin(x / 90 + layer * 2 + elapsed) * 14);
         ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
       }
-      // Particles
       ctx.fillStyle = theme[3];
       for (const p of particles) {
-        const y = ((p.y - t * p.speed) % 1 + 1) % 1;
-        const x = p.x + Math.sin(t * 6 + p.drift) * 0.012;
-        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 9 + p.drift));
+        const y = ((p.y - elapsed * p.speed * 0.2) % 1 + 1) % 1;
+        const x = p.x + Math.sin(elapsed + p.drift) * 0.012;
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(elapsed * 2 + p.drift));
         ctx.beginPath(); ctx.arc(x * W, y * H, p.r, 0, 6.29); ctx.fill();
       }
-      ctx.globalAlpha = 1;
-      // Title text fades/slides in
-      const alpha = Math.min(t * 3, 1);
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'center';
+      ctx.globalAlpha = 1; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
       ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 12;
-      ctx.font = '700 34px Inter, system-ui, sans-serif';
-      const lines = wrapText(ctx, prompt, W - 110);
-      lines.forEach((line, i) => ctx.fillText(line, W / 2, H * 0.30 + i * 42 + (1 - alpha) * 18));
+      ctx.font = '700 20px Inter, system-ui, sans-serif';
+      ctx.fillText(chapter.title, W / 2, 42);
+      ctx.font = '700 32px Inter, system-ui, sans-serif';
+      wrapText(ctx, chapter.text, W - 110).forEach((line, i) => ctx.fillText(line, W / 2, H * 0.30 + i * 40));
       ctx.font = '600 16px Inter, system-ui, sans-serif';
       ctx.fillText('✦ Made with Yashutra', W / 2, H - 26);
-      ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+      ctx.shadowBlur = 0;
+      if (onProgress) onProgress(Math.min(elapsed, durationSec), durationSec, chapter.title);
       if (t < 1) requestAnimationFrame(frame); else resolve();
     }
     requestAnimationFrame(frame);
   });
+  if ('speechSynthesis' in window) { try { speechSynthesis.cancel(); } catch {} }
+  if (audioCtx) { try { await audioCtx.close(); } catch {} }
+  if (!recorder) return null;
+  await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
+  return new Blob(chunks, { type: 'video/webm' });
+}
 
-  if (recorder) {
-    await new Promise((resolve) => { recorder.onstop = resolve; recorder.stop(); });
-    const blob = new Blob(chunks, { type: 'video/webm' });
+async function makeVideo() {
+  const prompt = videoPrompt.value.trim() || 'A beautiful Yashutra video';
+  const durationSec = Number(document.querySelector('#video-length')?.value || 30);
+  videoMake.disabled = true;
+  videoDownload.hidden = true;
+  videoStatus.textContent = durationSec >= 120
+    ? `🎬 Making ${durationSec / 60} minute video with chapters… rendering takes ${durationSec / 60} minutes. Keep this tab open.`
+    : '🎬 Creating your video with music… please wait.';
+  const blob = await renderAnimatedVideo(videoCanvas, prompt, videoStyle.value, durationSec,
+    (done, total, chapter) => { videoStatus.textContent = `🎬 ${chapter} — ${Math.floor(done)}s / ${total}s… keep tab open.`; }, document.querySelector('#video-voice')?.value || 'en-IN');
+  if (blob) {
     videoDownload.href = URL.createObjectURL(blob);
     videoDownload.hidden = false;
-    videoStatus.textContent = 'Your video is ready — download it below.';
+    videoStatus.textContent = '✅ Your video is ready — download it below.';
   } else {
     videoStatus.textContent = 'Video download is not supported in this browser, but you can watch the animation above.';
   }
@@ -923,3 +1149,177 @@ document.querySelector('#google-login')?.addEventListener('click', async (event)
   }
 });
 showAuthLanding();
+
+// --- Create studio tabs + Music / Code / 3D / Writing / Voice (all free) ---
+const STUDIO_PANELS = ['image-panel','video-panel','music-panel','code-panel','scene-panel','writing-panel','voice-panel'];
+function openStudio(id) {
+  const tabs = document.querySelector('#studio-tabs');
+  if (tabs) tabs.hidden = false;
+  for (const pid of STUDIO_PANELS) {
+    const el = document.getElementById(pid);
+    if (el) el.hidden = pid !== id;
+  }
+  document.querySelectorAll('[data-studio]').forEach((b) => b.classList.toggle('active', b.dataset.studio === id));
+  if (id === 'scene-panel') startScene();
+  if (id === 'image-panel') renderGallery();
+}
+document.querySelector('#studio-toggle')?.addEventListener('click', () => openStudio('image-panel'));
+document.querySelectorAll('[data-studio]').forEach((b) => b.addEventListener('click', () => openStudio(b.dataset.studio)));
+
+// Music: seeded melody, play + WAV download (OfflineAudioContext)
+const MUSIC_SCALES = { happy:[261.63,293.66,329.63,392,440,523.25], calm:[220,261.63,329.63,392,440], hero:[196,261.63,329.63,392,523.25,659.25], kids:[329.63,392,440,523.25,587.33,659.25] };
+function melodyNotes(prompt, mood) {
+  const rand = seedFrom((prompt || 'yashutra') + mood);
+  const scale = MUSIC_SCALES[mood] || MUSIC_SCALES.happy;
+  return Array.from({ length: 32 }, () => scale[Math.floor(rand() * scale.length)]);
+}
+function scheduleMelody(ctx, destination, notes, when = 0) {
+  notes.forEach((freq, i) => {
+    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+    osc.type = 'triangle'; osc.frequency.value = freq;
+    const t = when + i * 0.28;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.22, t + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+    osc.connect(gain).connect(destination);
+    osc.start(t); osc.stop(t + 0.28);
+  });
+}
+document.querySelector('#music-play')?.addEventListener('click', async () => {
+  const status = document.querySelector('#music-status');
+  const notes = melodyNotes(document.querySelector('#music-prompt').value, document.querySelector('#music-mood').value);
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  scheduleMelody(ctx, ctx.destination, notes, ctx.currentTime + 0.05);
+  status.textContent = '🎵 Playing your music…';
+  setTimeout(() => { status.textContent = '✅ Done. Download WAV to keep it.'; ctx.close(); }, notes.length * 280 + 400);
+});
+function bufferToWav(buffer) {
+  const ch = buffer.getChannelData(0); const rate = buffer.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + ch.length * 2));
+  const wstr = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+  wstr(0,'RIFF'); out.setUint32(4, 36 + ch.length * 2, true); wstr(8,'WAVEfmt ');
+  out.setUint32(16,16,true); out.setUint16(20,1,true); out.setUint16(22,1,true);
+  out.setUint32(24,rate,true); out.setUint32(28,rate*2,true); out.setUint16(32,2,true); out.setUint16(34,16,true);
+  wstr(36,'data'); out.setUint32(40, ch.length * 2, true);
+  for (let i = 0; i < ch.length; i++) out.setInt16(44 + i * 2, Math.max(-1, Math.min(1, ch[i])) * 32767, true);
+  return new Blob([out.buffer], { type: 'audio/wav' });
+}
+document.querySelector('#music-download-btn')?.addEventListener('click', async () => {
+  const status = document.querySelector('#music-status');
+  status.textContent = '🎵 Making WAV…';
+  const notes = melodyNotes(document.querySelector('#music-prompt').value, document.querySelector('#music-mood').value);
+  const ctx = new OfflineAudioContext(1, 44100 * 10, 44100);
+  scheduleMelody(ctx, ctx.destination, notes, 0.05);
+  const blob = bufferToWav(await ctx.startRendering());
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'yashutra-music.wav'; a.click();
+  status.textContent = '✅ Music downloaded.';
+});
+
+// Code maker: ask chat model for single-file HTML, preview + download
+document.querySelector('#code-make')?.addEventListener('click', async () => {
+  const prompt = document.querySelector('#code-prompt').value.trim();
+  const status = document.querySelector('#code-status');
+  if (!prompt) { status.textContent = 'Describe the app/game first.'; return; }
+  status.textContent = '💻 Writing code… please wait.';
+  try {
+    const pickerValue = document.querySelector('#model-picker')?.value || 'gemini:gemini-3.5-flash-lite';
+    const sep = pickerValue.indexOf(':');
+    const provider = pickerValue.slice(0, sep); const model = pickerValue.slice(sep + 1);
+    const needsOwnKey = provider === 'openai' || provider === 'anthropic';
+    const apiKey = needsOwnKey ? (localStorage.getItem(`yashutra-key-${provider}`) || '') : '';
+    const response = await fetch('/api/chat', { method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ provider, model, ...(apiKey ? {apiKey} : {}), messages:[{role:'user', content:`Write a complete single-file HTML page (inline CSS+JS, no external files) for: ${prompt}. Reply with ONLY one \`\`\`html code block.`}] }) });
+    if (!response.ok) throw new Error('Code could not be made. Try a free Gemini model.');
+    const reader = response.body.getReader(); const dec = new TextDecoder();
+    let buf=''; let answer='';
+    for (;;) { const {value,done}=await reader.read(); if(done)break; buf+=dec.decode(value,{stream:true});
+      const events=buf.split('\n\n'); buf=events.pop()||'';
+      for (const ev of events) { const line=ev.split('\n').find(x=>x.startsWith('data:')); if(!line)continue;
+        const data=JSON.parse(line.slice(5).trim()); if(data.error)throw new Error(data.error); if(data.delta)answer+=data.delta; } }
+    const match = answer.match(/```(?:html)?\n([\s\S]*?)```/);
+    const html = (match ? match[1] : answer).trim();
+    if (!/<html|<!doctype/i.test(html)) throw new Error('Model did not return runnable HTML. Try again.');
+    const frame = document.querySelector('#code-preview');
+    frame.srcdoc = html; frame.hidden = false;
+    const out = document.querySelector('#code-output');
+    out.textContent = html; out.hidden = false;
+    const dl = document.querySelector('#code-download');
+    dl.href = URL.createObjectURL(new Blob([html], {type:'text/html'})); dl.hidden = false;
+    status.textContent = '✅ Your app is ready — preview above, download below.';
+  } catch (e) { status.textContent = '❌ ' + e.message; }
+});
+
+// 3D scene: rotating wireframe shapes on canvas, drag to rotate
+let sceneAngle = 0.6; let sceneTilt = 0.5; let sceneRunning = false;
+function sceneVertices(shape) {
+  if (shape === 'pyramid') return { v:[[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1],[0,1.2,0]], e:[[0,1],[1,2],[2,3],[3,0],[0,4],[1,4],[2,4],[3,4]] };
+  if (shape === 'sphere' || shape === 'ring') {
+    const v=[]; const e=[];
+    for (let i=0;i<24;i++){ const a=i/24*Math.PI*2; v.push([Math.cos(a), shape==='ring'?0:Math.sin(a)*0.2, Math.sin(a)]); e.push([i,(i+1)%24]); }
+    for (let i=0;i<24;i++){ const a=i/24*Math.PI*2; v.push([Math.cos(a)*0.2, Math.sin(a), Math.cos(a)*0.2]); e.push([24+i,24+(i+1)%24]); }
+    return {v,e};
+  }
+  return { v:[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]],
+           e:[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]] };
+}
+function drawScene() {
+  const canvas = document.querySelector('#scene-canvas'); if (!canvas) return;
+  const ctx = canvas.getContext('2d'); const W=canvas.width,H=canvas.height;
+  ctx.fillStyle='#0b1026'; ctx.fillRect(0,0,W,H);
+  const {v,e} = sceneVertices(document.querySelector('#scene-shape').value);
+  const color = document.querySelector('#scene-color').value;
+  const pts = v.map(([x,y,z])=>{
+    const x1=x*Math.cos(sceneAngle)-z*Math.sin(sceneAngle), z1=x*Math.sin(sceneAngle)+z*Math.cos(sceneAngle);
+    const y1=y*Math.cos(sceneTilt)-z1*Math.sin(sceneTilt), z2=y*Math.sin(sceneTilt)+z1*Math.cos(sceneTilt);
+    const s=150/(2.6+z2*0.35); return [W/2+x1*s, H/2+y1*s];
+  });
+  ctx.strokeStyle=color; ctx.lineWidth=3; ctx.lineJoin='round';
+  for (const [a,b] of e){ ctx.beginPath(); ctx.moveTo(...pts[a]); ctx.lineTo(...pts[b]); ctx.stroke(); }
+  ctx.fillStyle='#fff';
+  for (const [x,y] of pts){ ctx.beginPath(); ctx.arc(x,y,4,0,6.29); ctx.fill(); }
+}
+function startScene() {
+  if (sceneRunning) return; sceneRunning = true;
+  const tick = () => {
+    if (document.querySelector('#scene-panel').hidden) { sceneRunning=false; return; }
+    sceneAngle += 0.012; drawScene(); requestAnimationFrame(tick);
+  };
+  tick();
+}
+(() => {
+  const canvas = document.querySelector('#scene-canvas'); let drag=null;
+  canvas?.addEventListener('pointerdown',(e)=>{drag=[e.clientX,e.clientY];});
+  canvas?.addEventListener('pointermove',(e)=>{ if(!drag)return; sceneAngle+=(e.clientX-drag[0])*0.01; sceneTilt+=(e.clientY-drag[1])*0.01; drag=[e.clientX,e.clientY]; });
+  canvas?.addEventListener('pointerup',()=>{drag=null;});
+  document.querySelector('#scene-download-btn')?.addEventListener('click',()=>{
+    drawScene();
+    const a=document.createElement('a'); a.href=canvas.toDataURL('image/png'); a.download='yashutra-3d.png'; a.click();
+  });
+})();
+
+// Writing + Voice
+document.querySelector('#writing-make')?.addEventListener('click', () => {
+  const topic = document.querySelector('#writing-topic').value.trim() || 'a happy day';
+  const type = document.querySelector('#writing-type').value;
+  sendMessage(`Write a ${type} about ${topic}. Simple, beautiful language.`);
+});
+document.querySelector('#voice-speak')?.addEventListener('click', () => {
+  const text = document.querySelector('#voice-text').value.trim();
+  const status = document.querySelector('#voice-status');
+  if (!text) { status.textContent='Type something first.'; return; }
+  if (!('speechSynthesis' in window)) { status.textContent='Voice not supported in this browser.'; return; }
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  status.textContent='🔊 Speaking…';
+});
+document.querySelector('#voice-mic')?.addEventListener('click', () => {
+  const status = document.querySelector('#voice-status');
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Rec) { status.textContent='Mic voice typing not supported in this browser. Try Chrome.'; return; }
+  const rec = new Rec(); rec.lang='en-IN';
+  status.textContent='🎤 Listening… speak now.';
+  rec.onresult = (e) => { const text=e.results[0][0].transcript; inputEl.value=text; autoResize(); status.textContent=`Heard: ${text}`; };
+  rec.onerror = () => { status.textContent='Could not hear. Please try again.'; };
+  rec.start();
+});

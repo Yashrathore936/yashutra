@@ -39,7 +39,7 @@
             <p>A general AI assistant, open to everyone.</p>
           </div>
         </div>
-        <div class="actions"><span id="user-chip" class="user-chip" hidden></span><button id="auth-open" class="ghost" type="button">Log in</button><button id="logout" class="ghost" type="button" hidden>Log out</button><button id="video-toggle" class="ghost" type="button">🎬 Video</button><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
+        <div class="actions"><span id="user-chip" class="user-chip" hidden></span><button id="auth-open" class="ghost" type="button">Log in</button><button id="logout" class="ghost" type="button" hidden>Log out</button><button id="studio-toggle" class="ghost" type="button">🎨 Create</button><button id="image-toggle" class="ghost" type="button">🖼️ Picture</button><button id="video-toggle" class="ghost" type="button">🎬 Video</button><button id="theme" class="ghost" type="button" aria-label="Toggle dark mode">🌙</button><button id="clear" class="ghost" type="button">New chat</button></div>
       </header>
 
       <section id="messages" class="messages" aria-live="polite" aria-label="Conversation">
@@ -56,9 +56,45 @@
       </section>
 
       
+
+
+      <nav id="studio-tabs" class="studio-tabs" hidden aria-label="Create studio">
+        <button type="button" data-studio="image-panel">🖼️ Image</button>
+        <button type="button" data-studio="video-panel">🎬 Video</button>
+        <button type="button" data-studio="music-panel">🎵 Music</button>
+        <button type="button" data-studio="code-panel">💻 Code</button>
+        <button type="button" data-studio="scene-panel">🧊 3D</button>
+        <button type="button" data-studio="writing-panel">✍️ Writing</button>
+        <button type="button" data-studio="voice-panel">🎤 Voice</button>
+      </nav>
+      <section id="image-panel" class="video-panel image-panel" hidden aria-label="Create a picture">
+        <h2>🖼️ Create a picture — FREE</h2>
+        <p>Describe any picture. Choose Photo, 2D cartoon, 3D render or Anime. No API key needed.</p>
+        <div class="video-controls">
+          <input id="image-prompt" type="text" maxlength="300" placeholder="e.g. A cute baby elephant playing in rain" />
+          <select id="image-style" aria-label="Picture style">
+            <option value="photo">📷 Photo</option>
+            <option value="2d">🎨 2D cartoon</option>
+            <option value="3d">🧊 3D render</option>
+            <option value="anime">🌸 Anime</option>
+          </select>
+          <button id="image-make" type="button">Create picture</button>
+        </div>
+        <p id="image-status" class="fineprint" role="status"></p>
+        <figure id="image-result" class="image-result" hidden>
+          <img id="image-img" alt="Your Yashutra picture" />
+          <figcaption id="image-caption"></figcaption>
+          <div class="image-actions">
+            <a id="image-download" class="ghost" href="#" download="yashutra-picture.jpg">⬇ Download picture</a>
+            <button id="image-retry" class="ghost" type="button">🔁 Make again</button>
+          </div>
+        </figure>
+        <h3 id="gallery-title" hidden>My pictures</h3>
+        <div id="image-gallery" class="image-gallery"></div>
+      </section>
       <section id="video-panel" class="video-panel" hidden aria-label="Create a video">
         <h2>Create a video</h2>
-        <p>Describe your video. Yashutra animates it in your browser and gives you a downloadable WebM file — free, no sign-up.</p>
+        <p>Describe your video. Yashutra animates it in your browser and gives you a downloadable WebM file with music tones and story chapters — free, no sign-up. Long videos render in real time, so 2–3 minute videos take 2–3 minutes to make. Keep this tab open. Voiceover plays during preview; downloaded WebM includes music tones — most browsers cannot capture speechSynthesis voice into the file.</p>
         <div class="video-controls">
           <input id="video-prompt" type="text" maxlength="120" placeholder="e.g. A sunrise over mountains with birds flying" />
           <select id="video-style" aria-label="Style">
@@ -67,11 +103,67 @@
             <option value="night">Night sky</option>
             <option value="meadow">Meadow</option>
           </select>
+          <select id="video-length" aria-label="Video length">
+            <option value="30">30 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="120">2 minutes</option>
+            <option value="180">3 minutes</option>
+          </select>
+          <select id="video-voice" aria-label="Voiceover language">
+            <option value="en-IN">🔊 Voice: English</option>
+            <option value="hi-IN">🔊 Voice: Hindi</option>
+            <option value="off">🔇 No voice</option>
+          </select>
           <button id="video-make" type="button">Make video</button>
         </div>
         <canvas id="video-canvas" width="640" height="360"></canvas>
         <p id="video-status" class="fineprint"></p>
         <a id="video-download" class="ghost" hidden download="yashutra-video.webm">⬇ Download video</a>
+      </section>
+
+      <section id="music-panel" class="video-panel" hidden aria-label="Music maker">
+        <h2>🎵 Music maker — FREE</h2><p>Pick a mood, play your melody, download WAV.</p>
+        <div class="video-controls">
+          <input id="music-prompt" type="text" maxlength="120" placeholder="e.g. happy birthday tune" />
+          <select id="music-mood"><option value="happy">😊 Happy</option><option value="calm">🌙 Calm</option><option value="hero">🦸 Hero</option><option value="kids">🧸 Kids</option></select>
+          <button id="music-play" type="button">▶ Play music</button>
+          <button id="music-download-btn" class="ghost" type="button">⬇ Download WAV</button>
+        </div><p id="music-status" class="fineprint"></p>
+      </section>
+      <section id="code-panel" class="video-panel" hidden aria-label="Code maker">
+        <h2>💻 Code maker — FREE</h2><p>Describe a small web app/game. Yashutra writes runnable HTML and previews it here.</p>
+        <div class="video-controls">
+          <input id="code-prompt" type="text" maxlength="300" placeholder="e.g. a snake game with score" />
+          <button id="code-make" type="button">Make code</button>
+        </div><p id="code-status" class="fineprint"></p>
+        <iframe id="code-preview" title="Code preview" sandbox="allow-scripts" hidden style="width:100%;height:420px;border:1px solid var(--border);border-radius:18px;background:#fff"></iframe>
+        <pre id="code-output" hidden style="white-space:pre-wrap;max-height:300px;overflow:auto"></pre>
+        <a id="code-download" class="ghost" hidden download="yashutra-app.html">⬇ Download HTML</a>
+      </section>
+      <section id="scene-panel" class="video-panel" hidden aria-label="3D scene">
+        <h2>🧊 3D scene — FREE</h2><p>Rotating 3D shapes. Drag to rotate.</p>
+        <div class="video-controls">
+          <select id="scene-shape"><option value="cube">Cube</option><option value="pyramid">Pyramid</option><option value="sphere">Sphere</option><option value="ring">Ring</option></select>
+          <input id="scene-color" type="color" value="#f06449" aria-label="Color" />
+          <button id="scene-download-btn" class="ghost" type="button">⬇ Download PNG</button>
+        </div>
+        <canvas id="scene-canvas" width="640" height="420" style="width:100%;height:auto;border-radius:18px;background:#0b1026;touch-action:none"></canvas>
+      </section>
+      <section id="writing-panel" class="video-panel" hidden aria-label="Writing tools">
+        <h2>✍️ Writing tools — FREE</h2><p>Poem, story or essay on any topic, in chat.</p>
+        <div class="video-controls">
+          <input id="writing-topic" type="text" maxlength="200" placeholder="e.g. my school, Diwali, a brave squirrel" />
+          <select id="writing-type"><option value="poem">Poem</option><option value="story">Story</option><option value="essay">Essay</option><option value="letter">Letter</option></select>
+          <button id="writing-make" type="button">Write it</button>
+        </div>
+      </section>
+      <section id="voice-panel" class="video-panel" hidden aria-label="Voice">
+        <h2>🎤 Voice — FREE</h2><p>Type and listen, or speak with mic (if browser supports).</p>
+        <div class="video-controls">
+          <input id="voice-text" type="text" maxlength="500" placeholder="Type something to hear…" />
+          <button id="voice-speak" type="button">🔊 Read aloud</button>
+          <button id="voice-mic" class="ghost" type="button">🎤 Speak</button>
+        </div><p id="voice-status" class="fineprint"></p>
       </section>
       <div class="model-bar">
         <label for="model-picker">🤖 Model</label>
@@ -122,7 +214,7 @@
       
       <section class="about" aria-label="About Yashutra">
         <h2>Yashutra — free AI assistant for everyone</h2>
-        <p>Yashutra is a free AI assistant created by Yash Rathore. Ask questions, get writing and coding help, brainstorm ideas, learn new topics, and create short videos — free, in your browser.</p>
+        <p>Yashutra is a free AI assistant created by Yash Rathore. Ask questions, get writing and coding help, brainstorm ideas, learn new topics, and create pictures and short videos — free, in your browser.</p>
       </section>
       <p class="fineprint">
         AI can make mistakes. Check important information. Chats are stored only in your browser.
