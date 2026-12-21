@@ -295,7 +295,7 @@ async function sendMessage(text) {
   const imageRequest = detectImageRequest(content);
   if (imageRequest) {
     try {
-      bubble.innerHTML = renderMarkdown(`🎨 Creating your ${imageRequest.style === 'photo' ? '' : imageRequest.style.toUpperCase() + ' '}picture: **${imageRequest.prompt}** … please wait.`);
+      bubble.innerHTML = renderMarkdown('Making your picture, wait...');
       const item = generateImage(imageRequest.prompt, imageRequest.style, imageRequest.quality);
       item.url = await loadImageWithFallback(item, (m) => { bubble.innerHTML = renderMarkdown(m); }).catch(() => {
         throw new Error('Picture could not be created. Please try again in a minute.');
@@ -303,12 +303,21 @@ async function sendMessage(text) {
       bubble.replaceChildren();
       const intro = document.createElement('div');
       intro.innerHTML = renderMarkdown(`Here is your picture: **${imageRequest.prompt}**`);
+      const card = document.createElement('figure');
+      card.className = 'chat-image-card';
       const img = document.createElement('img');
       img.className = 'chat-image'; img.src = item.url; img.alt = imageRequest.prompt;
+      const fileName = `yashutra-picture.${item.ext || 'jpg'}`;
+      const iconBtn = document.createElement('a');
+      iconBtn.className = 'chat-image-download-icon'; iconBtn.href = item.url;
+      iconBtn.download = fileName; iconBtn.title = 'Download picture';
+      iconBtn.setAttribute('aria-label', 'Download picture');
+      iconBtn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
+      card.append(img, iconBtn);
       const dl = document.createElement('a');
       dl.className = 'chat-image-download'; dl.href = item.url;
-      dl.download = `yashutra-${item.quality || 'hd'}.jpg`; dl.textContent = `⬇ Download full size (${(item.quality || 'hd').toUpperCase()})`;
-      bubble.append(intro, img, dl);
+      dl.download = fileName; dl.textContent = '⬇ Download';
+      bubble.append(intro, card, dl);
       saveToGallery(item);
       history.push({ role: 'assistant', content: `Here is your picture: ${imageRequest.prompt}` });
       saveHistory();
@@ -486,24 +495,48 @@ function generateImage(prompt, style, quality = '4k') {
   const url = imageUrl(prompt, style, seed, quality);
   return { prompt, style, quality, seed, url, sourceUrl: url, at: Date.now() };
 }
-// Only AI-generated images — never copied/stock photos. If the AI is
-// busy/rate-limited, queue and retry for ~90 seconds with a wait message.
-function probeImage(src, timeoutMs = 30000) {
-  return new Promise((resolve, reject) => {
-    const probe = new Image();
-    const timer = setTimeout(() => reject(new Error('timeout')), timeoutMs);
-    probe.onload = () => { clearTimeout(timer); resolve(src); };
-    probe.onerror = () => { clearTimeout(timer); reject(new Error('load failed')); };
-    probe.src = src;
-  });
+// Only AI-generated images — never copied/stock photos, and never the
+// provider's branded free-limit placeholder. We fetch the image as a
+// blob (an <img> tag would display the placeholder body of an HTTP
+// 402), validate status/type/size/hash, and if the free AI is at its
+// limit we wait 45 seconds and retry automatically.
+const PLACEHOLDER_SHA256 = '5b0c323c4889eeb9809c928cba3606c897a36fb3a17b0dc6caf225913b72a82d';
+const PLACEHOLDER_BYTES = 83870;
+async function isPlaceholderBlob(blob) {
+  if (!blob || blob.size <= 5000) return true;
+  if (blob.size !== PLACEHOLDER_BYTES || !crypto?.subtle) return false;
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    const hex = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return hex === PLACEHOLDER_SHA256;
+  } catch { return false; }
+}
+async function fetchPictureBlob(src, timeoutMs = 90000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try { response = await fetch(src, { signal: controller.signal }); }
+  finally { clearTimeout(timer); }
+  if (response.status === 429 || response.status === 402 || response.status === 503) {
+    const data = await response.json().catch(() => ({}));
+    const err = new Error('image_limit');
+    err.retryAfterSeconds = Math.min(60, Math.max(30, Number(data.retryAfterSeconds) || Number(response.headers.get('retry-after')) || 45));
+    throw err;
+  }
+  if (!response.ok) throw new Error('load failed');
+  const blob = await response.blob();
+  if (!blob.type.startsWith('image/') || await isPlaceholderBlob(blob)) {
+    const err = new Error('image_limit'); err.retryAfterSeconds = 45; throw err;
+  }
+  return blob;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Remove any provider logo/watermark strip at the bottom by cropping
-// the bottom 7% on a canvas; returns a clean data URL for display/download.
+// the bottom 7% on a canvas; returns a clean blob URL for
+// display/download at full size.
 function cropLogoStrip(src) {
   return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
     img.onload = () => {
       try {
         const keep = Math.floor(img.naturalHeight * 0.93);
@@ -518,23 +551,27 @@ function cropLogoStrip(src) {
   });
 }
 async function loadImageWithFallback(item, onWait) {
-  // Try requested quality first; if free AI caps/busy, step down to the
-  // largest available (8K→4K→2K→HD). Always AI-generated, no copy photos.
-  const ladder = ['8k', '4k', '2k', 'hd'].slice(['8k', '4k', '2k', 'hd'].indexOf(item.quality || 'hd'));
-  const waits = [0, 15000, 20000, 25000];
+  // Try, and on free-limit wait 45s and retry automatically (up to
+  // 3 retries), stepping quality down to the largest available.
+  const ladder = ['4k', '2k', 'hd', 'hd'];
   let lastError;
-  for (let attempt = 0; attempt < waits.length; attempt++) {
-    const quality = ladder[Math.min(attempt, ladder.length - 1)];
-    if (waits[attempt]) {
-      onWait?.(`⏳ AI is busy or ${ladder[attempt - 1].toUpperCase()} is capped — retrying at ${quality.toUpperCase()} (${IMAGE_QUALITY_PX[quality]}px) in ${waits[attempt] / 1000} seconds…`);
-      await sleep(waits[attempt]);
-    }
+  for (let attempt = 0; attempt < ladder.length; attempt++) {
+    const quality = ladder[attempt];
     try {
-      const url = attempt === 0 ? item.url : imageUrl(item.prompt, item.style, Math.floor(Math.random() * 1000000000), quality);
-      const done = await cropLogoStrip(await probeImage(url, quality === 'hd' ? 45000 : 90000));
-      item.quality = quality; // actual served/requested quality for download name
+      const url = imageUrl(item.prompt, item.style, Math.floor(Math.random() * 1000000000), quality);
+      const blob = await fetchPictureBlob(url, 100000);
+      item.ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
+      const done = await cropLogoStrip(URL.createObjectURL(blob));
+      item.quality = quality;
       return done;
-    } catch (e) { lastError = e; }
+    } catch (e) {
+      lastError = e;
+      if (attempt < ladder.length - 1) {
+        const waitSec = e.retryAfterSeconds || 45;
+        onWait?.('Making your picture, wait...');
+        await sleep(waitSec * 1000);
+      }
+    }
   }
   throw lastError || new Error('AI busy');
 }
@@ -545,7 +582,7 @@ async function makePicture() {
   const item = generateImage(prompt, imageStyle.value, quality);
   lastImageRequest = { prompt, style: imageStyle.value, quality };
   imageMake.disabled = true;
-  imageStatus.textContent = `🎨 Creating ${quality.toUpperCase()} (${IMAGE_QUALITY_PX[quality]}px) picture… please wait${quality === 'hd' ? ' (10–30 seconds)' : ' — big sizes take longer, free AI may cap size'}.`;
+  imageStatus.textContent = 'Making your picture, wait...';
   imageResult.hidden = true;
   try {
     const finalUrl = await loadImageWithFallback(item, (m) => { imageStatus.textContent = m; });
@@ -553,8 +590,8 @@ async function makePicture() {
     imageImg.src = finalUrl;
     imageCaption.textContent = `${prompt} — ${item.quality.toUpperCase()} ${IMAGE_QUALITY_PX[item.quality]}px`;
     imageDownload.href = finalUrl;
-    imageDownload.download = `yashutra-${item.quality}.jpg`;
-    imageDownload.textContent = `⬇ Download full size (${item.quality.toUpperCase()})`;
+    imageDownload.download = `yashutra-picture.${item.ext || 'jpg'}`;
+    imageDownload.textContent = '⬇ Download';
     imageResult.hidden = false;
     imageStatus.textContent = '✅ Your picture is ready — download it below.';
     saveToGallery(item);

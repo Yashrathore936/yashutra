@@ -75,18 +75,71 @@ function buildImageUrl(prompt, style, seed, quality = '4k') {
   const full = `${prompt}, ${suffix}, ultra detailed, sharp focus, vibrant colors, masterpiece, 4K quality, ${size}x${size}`;
   return `https://image.pollinations.ai/prompt/${encodeURIComponent(full)}?width=${size}&height=${size}&nologo=true&model=flux&referrer=yashutra&seed=${seed}`;
 }
+// Pollinations free-limit placeholder: HTTP 402 with a branded
+// "Free limit reached" JPEG (768x768, 83870 bytes). Browsers display
+// the body of a 402 <img>, so we must NEVER redirect to Pollinations
+// or pass this image through — detect by status AND known hash/size.
+const POLLINATIONS_PLACEHOLDER_SHA256 = '5b0c323c4889eeb9809c928cba3606c897a36fb3a17b0dc6caf225913b72a82d';
+const POLLINATIONS_PLACEHOLDER_BYTES = 83870;
+function isPlaceholderImage(buffer) {
+  if (!buffer || buffer.length <= 5000) return true;
+  if (buffer.length === POLLINATIONS_PLACEHOLDER_BYTES &&
+      crypto.createHash('sha256').update(buffer).digest('hex') === POLLINATIONS_PLACEHOLDER_SHA256) return true;
+  return false;
+}
 async function fetchImageBuffer(target, timeoutMs) {
   const upstream = await fetch(target, {
     headers: { Accept: 'image/*', 'User-Agent': 'Yashutra/1.0 (+https://yashutra.vercel.app)' },
     signal: AbortSignal.timeout(timeoutMs),
     redirect: 'follow',
   }).catch(() => null);
-  if (!upstream || !upstream.ok) return null;
+  if (!upstream) return { error: 'busy', retryAfter: 45 };
+  const retryAfter = Math.min(60, Math.max(5, Number.parseInt(upstream.headers.get('retry-after') || '45', 10) || 45));
+  // 402/429/503 = free limit reached; body may be the branded
+  // placeholder image — never serve it.
+  if (upstream.status === 402 || upstream.status === 429 || upstream.status === 503) {
+    return { error: 'limit', retryAfter };
+  }
+  if (!upstream.ok) return { error: 'busy', retryAfter };
   const type = (upstream.headers.get('content-type') || '').split(';')[0];
-  if (!type.startsWith('image/')) return null;
+  if (!type.startsWith('image/')) return { error: 'busy', retryAfter };
   const body = Buffer.from(await upstream.arrayBuffer().catch(() => new ArrayBuffer(0)));
-  // Reject tiny placeholder/error images Pollinations serves while busy.
-  return body.length > 5000 ? { buffer: body, type } : null;
+  if (isPlaceholderImage(body)) return { error: 'limit', retryAfter: 45 };
+  return { buffer: body, type };
+}
+// Second free AI image provider (no key, AI-generated only):
+// Hugging Face public FLUX.1-schnell Space via Gradio API.
+const HF_IMAGE_SPACES = [
+  'https://black-forest-labs-flux-1-schnell.hf.space',
+];
+async function fetchHuggingFaceImage(prompt, style, seed, timeoutMs = 40000) {
+  const suffix = IMAGE_STYLES[style] || IMAGE_STYLES.photo;
+  const full = `${prompt}, ${suffix}, ultra detailed, sharp focus, vibrant colors`;
+  for (const base of HF_IMAGE_SPACES) {
+    try {
+      const started = await fetch(`${base}/gradio_api/call/infer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ data: [full, seed % 2147483647, false, 1024, 1024, 4] }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!started.ok) continue;
+      const { event_id: eventId } = await started.json().catch(() => ({}));
+      if (!eventId) continue;
+      const events = await fetch(`${base}/gradio_api/call/infer/${eventId}`, {
+        headers: { Accept: 'text/event-stream' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!events.ok) continue;
+      const text = await events.text();
+      if (/event:\s*error/.test(text)) continue;
+      const match = text.match(/https?:\/\/[^\s"']+\.(?:png|jpe?g|webp)/i);
+      if (!match) continue;
+      const got = await fetchImageBuffer(match[0], 20000);
+      if (got && got.buffer) return got;
+    } catch { /* try next provider / report limit */ }
+  }
+  return null;
 }
 async function handleImage(req, res, url) {
   const prompt = (url.searchParams.get('prompt') || '').trim().slice(0, 300);
@@ -95,38 +148,37 @@ async function handleImage(req, res, url) {
   let seed = Number.parseInt(url.searchParams.get('seed') || '', 10);
   if (!Number.isFinite(seed) || seed < 0 || seed > 999999999) seed = Math.floor(Math.random() * 1000000000);
   if (!prompt) return sendJson(res, 400, { error: 'Please describe the picture first.' });
-  if (isRateLimited(req)) return sendJson(res, 429, { error: 'Too many pictures. Please wait a little and try again.' });
+  if (isRateLimited(req)) return sendJson(res, 429, { error: 'Too many pictures. Please wait a little and try again.', retryAfterSeconds: 45 });
   const directUrl = buildImageUrl(prompt, style, seed, quality);
-  try {
-    // Only AI-generated images (Pollinations, nologo=true) — never
-    // copied/stock photos. Free tier ~1 image/45s per network and
-    // serverless egress IPs are shared, so if the proxy is limited we
-    // redirect the browser to Pollinations directly (user's own network
-    // limit); the client queues and retries for ~90s if AI is busy.
-    // Big sizes: try requested first, then step down to the largest
-    // size the free AI will actually give (8K→4K→2K→HD).
-    // One server attempt at requested size (function time limit); the
-    // client steps down 8K→4K→2K→HD on retry if the free AI caps it.
-    const got = await fetchImageBuffer(directUrl, 50000);
-    const servedQuality = quality;
-    if (!got) {
-      res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store', 'X-Yashutra-Image-Quality': quality });
-      return res.end();
-    }
-    res.writeHead(200, {
-      'Content-Type': got.type,
-      'Content-Length': got.buffer.length,
-      'Cache-Control': 'public, max-age=86400',
-      'Content-Disposition': `inline; filename="yashutra-${servedQuality}.jpg"`,
-      'X-Yashutra-Image-Source': 'pollinations-ai',
-      'X-Yashutra-Image-Quality': servedQuality,
-      'X-Yashutra-Image-Requested': quality,
-    });
-    return res.end(got.buffer);
-  } catch {
-    res.writeHead(302, { Location: directUrl, 'Cache-Control': 'no-store' });
-    return res.end();
+  // Only AI-generated images — never copied/stock photos, never the
+  // provider's free-limit placeholder, never a redirect to the
+  // provider (browsers would show its branded limit image).
+  let got = await fetchImageBuffer(directUrl, 45000).catch(() => ({ error: 'busy', retryAfter: 45 }));
+  let source = 'pollinations-ai';
+  if (!got || !got.buffer) {
+    const fallback = await fetchHuggingFaceImage(prompt, style, seed).catch(() => null);
+    if (fallback && fallback.buffer) { got = fallback; source = 'huggingface-flux-ai'; }
   }
+  if (!got || !got.buffer) {
+    const retryAfterSeconds = Math.min(60, Math.max(30, (got && got.retryAfter) || 45));
+    res.setHeader('Retry-After', String(retryAfterSeconds));
+    return sendJson(res, 429, {
+      error: 'Making your picture, wait...',
+      code: 'image_limit',
+      retryAfterSeconds,
+    });
+  }
+  const ext = got.type === 'image/png' ? 'png' : got.type === 'image/webp' ? 'webp' : 'jpg';
+  res.writeHead(200, {
+    'Content-Type': got.type,
+    'Content-Length': got.buffer.length,
+    'Cache-Control': 'public, max-age=86400',
+    'Content-Disposition': `inline; filename="yashutra-picture.${ext}"`,
+    'X-Yashutra-Image-Source': source,
+    'X-Yashutra-Image-Quality': quality,
+    'X-Yashutra-Image-Requested': quality,
+  });
+  return res.end(got.buffer);
 }
 const OTP_TTL_MS = 10 * 60 * 1000;
 const OTP_MAX_ATTEMPTS = 5;
@@ -693,6 +745,6 @@ module.exports = {
   server,
   validateMessages,
   // Exported for unit tests only.
-  imageInternals: { buildImageUrl, IMAGE_STYLES, IMAGE_QUALITIES, normalizeImageQuality },
+  imageInternals: { buildImageUrl, IMAGE_STYLES, IMAGE_QUALITIES, normalizeImageQuality, isPlaceholderImage, POLLINATIONS_PLACEHOLDER_SHA256, HF_IMAGE_SPACES },
   otpInternals: { normalizeEmail, createOtpRecord, verifyOtpRecord, OTP_TTL_MS, OTP_MAX_ATTEMPTS },
 };

@@ -42,7 +42,7 @@ test('AI-only image queue retry + mic + video recorder guards wired', () => {
   assert.match(serverJs, /nologo=true/);
   assert.match(serverJs, /Only AI-generated/);
   assert.match(app, /loadImageWithFallback/);
-  assert.match(app, /retrying at/);
+  assert.match(app, /Making your picture, wait/);
   assert.match(app, /cropLogoStrip/);
   for (const id of ['chat-mic','video-mic','voice-mic']) assert.ok(html.includes(`id="${id}"`), id);
   assert.ok(!html.includes('id="mic-lang"'), 'no mic language selector');
@@ -54,4 +54,22 @@ test('AI-only image queue retry + mic + video recorder guards wired', () => {
   assert.doesNotMatch(app, /#mic-lang/);
   assert.match(app, /isTypeSupported/);
   assert.match(app, /not supported in this browser\. Please use Chrome/);
+});
+test('free-limit placeholder never shown, 45s retry, HF fallback, download card', () => {
+  const app = fs.readFileSync('public/app.js','utf8');
+  const serverJs = fs.readFileSync('server.js','utf8');
+  const css = fs.readFileSync('public/styles.css','utf8');
+  assert.equal(imageInternals.isPlaceholderImage(Buffer.alloc(100)), true);
+  assert.equal(imageInternals.isPlaceholderImage(Buffer.alloc(20000, 7)), false);
+  assert.match(serverJs, /402/);
+  assert.match(serverJs, /POLLINATIONS_PLACEHOLDER_SHA256/);
+  assert.doesNotMatch(serverJs, /writeHead\(302/);
+  assert.match(serverJs, /huggingface-flux-ai|HF_IMAGE_SPACES/);
+  assert.match(serverJs, /retryAfterSeconds/);
+  assert.match(app, /Making your picture, wait\.\.\./);
+  assert.match(app, /fetchPictureBlob/);
+  assert.match(app, /isPlaceholderBlob/);
+  assert.match(app, /chat-image-card/);
+  assert.match(app, /chat-image-download-icon/);
+  assert.match(css, /\.chat-image-download-icon\{position:absolute;top:10px;right:10px/);
 });

@@ -516,3 +516,8 @@ input,select,textarea{font-size:16px}
   .video-controls input{flex-basis:100%}
   .sidebar{width:min(300px,86vw)}
 }
+.chat-image-card{position:relative;margin:8px 0;max-width:560px}
+.chat-image-card .chat-image{width:100%;max-width:560px;border-radius:16px;display:block;margin:0}
+.chat-image-download-icon{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;background:rgba(20,20,20,.55);color:#fff;display:flex;align-items:center;justify-content:center;text-decoration:none;backdrop-filter:blur(4px)}
+.chat-image-download-icon:hover{background:rgba(20,20,20,.8)}
+.chat-image-download{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:8px 16px;border-radius:999px;border:1px solid var(--border,#ddd);text-decoration:none;font-weight:600}
